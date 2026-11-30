@@ -96,13 +96,13 @@ Searched `contracts/contracts/*.sol` for `unchecked` blocks: **none found**. No 
 - **Solhint:** `solhint@^5.0.5` added with `npm run lint:sol` and `contracts/.solhint.json` (`solhint:recommended`, compiler 0.8.28, custom rules). Result: **0 errors/warnings** after config cleanup.
 - **Findings triage:**
 
-| Finding | Source | Status | Notes |
-| --- | --- | --- | --- |
-| Slither unavailable on Windows | Environment | Accepted | Documented; Solhint used as fallback automated check. |
-| `use-natspec` rule warning | Solhint config | Fixed | Removed nonexistent rule from `.solhint.json`. |
-| Fee-on-transfer deposit accounting mismatch | Manual review | Fixed | Added balance-before/after check and `UnsupportedToken` revert; added mock/test. |
-| Document-hash squatting DoS | Manual review | Accepted/Known limitation | Realistic risk; no contract behavior change; operational mitigation documented. |
-| Admin misconfiguration / centralization | Manual review | Accepted/Known limitation | Testnet prototype; require multisig/timelock in real deployment. |
+| Finding | Severity | Source | Status | Notes |
+| --- | --- | --- | --- | --- |
+| Slither unavailable on Windows | Info | Environment | Accepted | Documented; Solhint used as fallback automated check. |
+| `use-natspec` rule warning | Low | Solhint config | Fixed | Removed nonexistent rule from `.solhint.json`. |
+| Fee-on-transfer deposit accounting mismatch | Medium | Manual review | Fixed | Added balance-before/after check and `UnsupportedToken` revert; added mock/test. |
+| Document-hash squatting DoS | Medium | Manual review | Accepted/Known limitation | Realistic risk; no contract behavior change; operational mitigation documented. |
+| Admin misconfiguration / centralization | High | Manual review | Accepted/Known limitation | Testnet prototype; require multisig/timelock in real deployment. |
 
 ## Known Limitations
 

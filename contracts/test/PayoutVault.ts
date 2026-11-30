@@ -206,6 +206,7 @@ describe("PayoutVault", function () {
       const fx = await loadFixture(fullFixture);
       await fx.vault.connect(fx.insurer).depositFunds(1_000n);
       const id = await makeApproved(fx, 600n, "s1");
+      expect(await fx.vault.canSettle(id)).to.equal(true);
       await expect(fx.vault.connect(fx.stranger).settleClaim(id))
         .to.emit(fx.vault, "ClaimSettled").withArgs(id, fx.insurer.address, fx.holder.address, 600n)
         .and.to.emit(fx.cr, "ClaimPaid").withArgs(id, 600n);
