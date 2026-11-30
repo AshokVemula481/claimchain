@@ -1,0 +1,85 @@
+name: Contracts CI
+
+on:
+  push:
+    paths:
+      - "contracts/**"
+      - ".github/workflows/contracts.yml"
+  pull_request:
+    paths:
+      - "contracts/**"
+      - ".github/workflows/contracts.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: contracts
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: contracts/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Compile
+        run: npm run compile
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Solhint
+        run: npm run lint:sol
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Coverage
+        run: npm run coverage
+
+      - name: Invariant property tests
+        run: npm run test:property
+        env:
+          PROPERTY_RUNS: 100
+
+  slither:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: contracts/package-lock.json
+
+      - name: Install dependencies
+        working-directory: contracts
+        run: npm ci
+
+      - name: Compile
+        working-directory: contracts
+        run: npm run compile
+
+      - name: Run Slither
+        uses: crytic/slither-action@v0.4.2
+        with:
+          target: contracts
+          node-version: 24
+          fail-on: high
+          ignore-compile: true
