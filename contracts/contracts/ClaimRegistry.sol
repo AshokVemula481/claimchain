@@ -1,0 +1,327 @@
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.28;
+
+import {IRoleManager} from "./IRoleManager.sol";
+import {IPolicyRegistry} from "./IPolicyRegistry.sol";
+import {IClaimRegistry} from "./IClaimRegistry.sol";
+
+/// @title ClaimRegistry
+/// @notice Manages claim submission and the verification flow up to the Verified state.
+/// @dev Part C-2 extends this contract with approve/reject/payout logic.
+contract ClaimRegistry is IClaimRegistry {
+    /// @notice Role manager used for access control checks.
+    IRoleManager public immutable roleManager;
+    /// @notice Policy registry used for policy ownership, status, and coverage checks.
+    IPolicyRegistry public immutable policyRegistry;
+    /// @notice Maximum documents allowed in a single submission or response.
+    uint256 public constant MAX_DOCUMENTS = 10;
+    /// @notice Maximum total documents attached to one claim.
+    uint256 public constant MAX_TOTAL_DOCUMENTS = 20;
+    /// @notice Maximum page size for claimant pagination.
+    uint256 public constant MAX_PAGE_SIZE = 100;
+
+    uint256 private _claimCount;
+    mapping(uint256 => Claim) private _claims;
+    mapping(address => uint256[]) private _claimantClaimIds;
+    mapping(bytes32 => uint256) private _documentOwner;
+
+    error ZeroRoleManager();
+    error ZeroPolicyRegistry();
+    error ClaimNotFound(uint256 claimId);
+    error CallerNotHolder(uint256 policyId);
+    error PolicyInactive(uint256 policyId);
+    error ZeroClaimedAmount();
+    error CoverageExceeded(uint256 policyId, uint256 claimedAmount, uint256 remaining);
+    error ZeroIncidentHash();
+    error InvalidDocumentCount(uint256 count);
+    error ZeroDocumentHash(uint256 index);
+    error DuplicateDocumentInCall(bytes32 hash);
+    error DuplicateDocument(bytes32 hash, uint256 existingClaimId);
+    error CallerNotInsurerOrAdmin();
+    error VerifierRoleRequired(address verifier);
+    error ConflictOfInterest(address verifier);
+    error InvalidStatusTransition(ClaimStatus current, ClaimStatus attempted);
+    error CallerNotVerifier();
+    error CallerNotAssignedVerifier(uint256 claimId);
+    error InvalidConfidence(uint8 confidence);
+    error ZeroReportHash();
+    error ZeroNoteHash();
+    error CallerNotClaimant(uint256 claimId);
+    error CallerNotAuthorizedForInfoRequest(uint256 claimId);
+    error TotalDocumentsExceeded(uint256 total, uint256 max);
+
+    /// @notice Creates a claim registry.
+    /// @param roleManagerAddress Role manager address.
+    /// @param policyRegistryAddress Policy registry address.
+    constructor(address roleManagerAddress, address policyRegistryAddress) {
+        if (roleManagerAddress == address(0)) revert ZeroRoleManager();
+        if (policyRegistryAddress == address(0)) revert ZeroPolicyRegistry();
+        roleManager = IRoleManager(roleManagerAddress);
+        policyRegistry = IPolicyRegistry(policyRegistryAddress);
+    }
+
+    /// @notice Submits a new claim for an active policy.
+    function submitClaim(
+        uint256 policyId,
+        uint256 claimedAmount,
+        bytes32 incidentHash,
+        bytes32[] calldata documentHashes
+    ) external override returns (uint256 claimId) {
+        IPolicyRegistry.Policy memory policy = policyRegistry.getPolicy(policyId);
+        if (msg.sender != policy.holder) revert CallerNotHolder(policyId);
+        if (!policyRegistry.isActive(policyId)) revert PolicyInactive(policyId);
+        if (claimedAmount == 0) revert ZeroClaimedAmount();
+        uint256 remaining = policyRegistry.remainingCoverage(policyId);
+        if (claimedAmount > remaining) {
+            revert CoverageExceeded(policyId, claimedAmount, remaining);
+        }
+        if (incidentHash == bytes32(0)) revert ZeroIncidentHash();
+        _validateNewDocumentHashes(documentHashes);
+
+        claimId = ++_claimCount;
+        Claim storage claim = _claims[claimId];
+        claim.id = claimId;
+        claim.policyId = policyId;
+        claim.claimant = msg.sender;
+        claim.claimedAmount = claimedAmount;
+        claim.approvedAmount = 0;
+        claim.status = ClaimStatus.Submitted;
+        claim.incidentHash = incidentHash;
+        claim.assignedVerifier = address(0);
+        claim.reportHash = bytes32(0);
+        claim.confidence = 0;
+        claim.flagged = false;
+        claim.submittedAt = block.timestamp;
+        claim.updatedAt = block.timestamp;
+
+        _appendNewDocuments(claim, documentHashes);
+        _claimantClaimIds[msg.sender].push(claimId);
+
+        emit ClaimSubmitted(
+            claimId,
+            policyId,
+            msg.sender,
+            claimedAmount,
+            incidentHash,
+            documentHashes
+        );
+        emit ClaimStatusChanged(
+            claimId,
+            ClaimStatus.Submitted,
+            ClaimStatus.Submitted,
+            msg.sender
+        );
+    }
+
+    /// @notice Assigns a verifier to a submitted claim.
+    function assignVerifier(uint256 claimId, address verifier) external override {
+        if (!roleManager.isInsurer(msg.sender) && !roleManager.isAdmin(msg.sender)) {
+            revert CallerNotInsurerOrAdmin();
+        }
+        Claim storage claim = _getClaim(claimId);
+        _requireStatus(claim.status, ClaimStatus.Submitted);
+        _requireAssignableVerifier(claim, verifier);
+
+        claim.assignedVerifier = verifier;
+        _transition(claim, ClaimStatus.UnderVerification, msg.sender);
+        emit ClaimAssigned(claimId, verifier, msg.sender);
+    }
+
+    /// @notice Allows a verifier to self-assign a submitted claim.
+    function claimForVerification(uint256 claimId) external override {
+        Claim storage claim = _getClaim(claimId);
+        _requireStatus(claim.status, ClaimStatus.Submitted);
+        _requireAssignableVerifier(claim, msg.sender);
+
+        claim.assignedVerifier = msg.sender;
+        _transition(claim, ClaimStatus.UnderVerification, msg.sender);
+        emit ClaimAssigned(claimId, msg.sender, msg.sender);
+    }
+
+    /// @notice Verifies a claim as the assigned verifier.
+    function verifyClaim(
+        uint256 claimId,
+        bytes32 reportHash,
+        uint8 confidence
+    ) external override {
+        Claim storage claim = _getClaim(claimId);
+        _requireAssignedVerifier(claim);
+        _requireStatus(claim.status, ClaimStatus.UnderVerification);
+        _requireReport(reportHash, confidence);
+
+        claim.reportHash = reportHash;
+        claim.confidence = confidence;
+        claim.flagged = false;
+        _transition(claim, ClaimStatus.Verified, msg.sender);
+        emit EvidenceVerified(claimId, msg.sender, reportHash, confidence);
+    }
+
+    /// @notice Flags a claim as the assigned verifier.
+    /// @dev Mirrors frontend behavior: flag moves claim to InfoRequested and marks it flagged.
+    function flagClaim(
+        uint256 claimId,
+        bytes32 reportHash,
+        uint8 confidence
+    ) external override {
+        Claim storage claim = _getClaim(claimId);
+        _requireAssignedVerifier(claim);
+        _requireStatus(claim.status, ClaimStatus.UnderVerification);
+        _requireReport(reportHash, confidence);
+
+        claim.reportHash = reportHash;
+        claim.confidence = confidence;
+        claim.flagged = true;
+        _transition(claim, ClaimStatus.InfoRequested, msg.sender);
+        emit ClaimFlagged(claimId, msg.sender, reportHash, confidence);
+    }
+
+    /// @notice Requests additional information from the claimant.
+    function requestInfo(uint256 claimId, bytes32 noteHash) external override {
+        Claim storage claim = _getClaim(claimId);
+        if (noteHash == bytes32(0)) revert ZeroNoteHash();
+        if (
+            claim.status != ClaimStatus.UnderVerification &&
+            claim.status != ClaimStatus.Verified
+        ) {
+            revert InvalidStatusTransition(claim.status, ClaimStatus.InfoRequested);
+        }
+
+        bool isAssignedVerifier = msg.sender == claim.assignedVerifier &&
+            roleManager.isVerifier(msg.sender);
+        if (!isAssignedVerifier) {
+            _requireIssuerOrAdmin(claim.policyId);
+        }
+
+        _transition(claim, ClaimStatus.InfoRequested, msg.sender);
+        emit InfoRequested(claimId, msg.sender, noteHash);
+    }
+
+    /// @notice Responds to an info request with new documents.
+    function respondToInfo(
+        uint256 claimId,
+        bytes32[] calldata newDocumentHashes
+    ) external override {
+        Claim storage claim = _getClaim(claimId);
+        if (msg.sender != claim.claimant) revert CallerNotClaimant(claimId);
+        _requireStatus(claim.status, ClaimStatus.InfoRequested);
+        _validateNewDocumentHashes(newDocumentHashes);
+        uint256 total = claim.documentHashes.length + newDocumentHashes.length;
+        if (total > MAX_TOTAL_DOCUMENTS) {
+            revert TotalDocumentsExceeded(total, MAX_TOTAL_DOCUMENTS);
+        }
+
+        _appendNewDocuments(claim, newDocumentHashes);
+        _transition(claim, ClaimStatus.UnderVerification, msg.sender);
+        emit InfoProvided(claimId, newDocumentHashes);
+    }
+
+    /// @notice Returns a claim by id.
+    function getClaim(uint256 claimId) external view override returns (Claim memory) {
+        return _getClaim(claimId);
+    }
+
+    /// @notice Returns the number of submitted claims.
+    function claimCount() external view override returns (uint256) {
+        return _claimCount;
+    }
+
+    /// @notice Returns claimant claim ids with bounded pagination.
+    function claimsOfClaimant(
+        address claimant,
+        uint256 offset,
+        uint256 limit
+    ) external view override returns (uint256[] memory) {
+        uint256[] storage ids = _claimantClaimIds[claimant];
+        uint256 length = ids.length;
+        if (offset >= length || limit == 0) return new uint256[](0);
+
+        uint256 pageLimit = limit > MAX_PAGE_SIZE ? MAX_PAGE_SIZE : limit;
+        uint256 available = length - offset;
+        if (pageLimit > available) pageLimit = available;
+
+        uint256[] memory page = new uint256[](pageLimit);
+        for (uint256 i = 0; i < pageLimit; i++) {
+            page[i] = ids[offset + i];
+        }
+        return page;
+    }
+
+    /// @notice Returns the live claim id that owns a document hash.
+    function documentOwner(bytes32 hash) external view override returns (uint256) {
+        return _documentOwner[hash];
+    }
+
+    /// @notice Releases document hashes owned by a claim. Used by C-2 on rejection.
+    function _releaseClaimDocuments(uint256 claimId) internal {
+        bytes32[] storage hashes = _claims[claimId].documentHashes;
+        for (uint256 i = 0; i < hashes.length; i++) {
+            if (_documentOwner[hashes[i]] == claimId) {
+                _documentOwner[hashes[i]] = 0;
+            }
+        }
+    }
+
+    /// @notice Requires caller to be the policy issuer or an admin. Reused by C-2.
+    function _requireIssuerOrAdmin(uint256 policyId) internal view {
+        IPolicyRegistry.Policy memory policy = policyRegistry.getPolicy(policyId);
+        if (msg.sender != policy.issuer && !roleManager.isAdmin(msg.sender)) {
+            revert CallerNotAuthorizedForInfoRequest(policyId);
+        }
+    }
+
+    function _getClaim(uint256 claimId) internal view returns (Claim storage) {
+        if (claimId == 0 || claimId > _claimCount) revert ClaimNotFound(claimId);
+        return _claims[claimId];
+    }
+
+    function _requireStatus(ClaimStatus current, ClaimStatus expected) internal pure {
+        if (current != expected) revert InvalidStatusTransition(current, expected);
+    }
+
+    function _requireAssignableVerifier(Claim storage claim, address verifier) internal view {
+        if (!roleManager.isVerifier(verifier)) revert VerifierRoleRequired(verifier);
+        if (verifier == claim.claimant) revert ConflictOfInterest(verifier);
+    }
+
+    function _requireAssignedVerifier(Claim storage claim) internal view {
+        if (!roleManager.isVerifier(msg.sender)) revert CallerNotVerifier();
+        if (msg.sender != claim.assignedVerifier) {
+            revert CallerNotAssignedVerifier(claim.id);
+        }
+    }
+
+    function _requireReport(bytes32 reportHash, uint8 confidence) internal pure {
+        if (reportHash == bytes32(0)) revert ZeroReportHash();
+        if (confidence > 100) revert InvalidConfidence(confidence);
+    }
+
+    function _validateNewDocumentHashes(bytes32[] calldata documentHashes) internal view {
+        uint256 count = documentHashes.length;
+        if (count == 0 || count > MAX_DOCUMENTS) revert InvalidDocumentCount(count);
+
+        for (uint256 i = 0; i < count; i++) {
+            bytes32 hash = documentHashes[i];
+            if (hash == bytes32(0)) revert ZeroDocumentHash(i);
+            uint256 owner = _documentOwner[hash];
+            if (owner != 0) revert DuplicateDocument(hash, owner);
+            for (uint256 j = i + 1; j < count; j++) {
+                if (hash == documentHashes[j]) revert DuplicateDocumentInCall(hash);
+            }
+        }
+    }
+
+    function _appendNewDocuments(Claim storage claim, bytes32[] calldata documentHashes) internal {
+        for (uint256 i = 0; i < documentHashes.length; i++) {
+            bytes32 hash = documentHashes[i];
+            _documentOwner[hash] = claim.id;
+            claim.documentHashes.push(hash);
+        }
+    }
+
+    function _transition(Claim storage claim, ClaimStatus newStatus, address actor) internal {
+        ClaimStatus oldStatus = claim.status;
+        claim.status = newStatus;
+        claim.updatedAt = block.timestamp;
+        emit ClaimStatusChanged(claim.id, oldStatus, newStatus, actor);
+    }
+}

@@ -38,6 +38,19 @@ async function main() {
   const policyRegistry = await deployContract("PolicyRegistry", [
     roleManager.address,
   ]);
+  const claimRegistry = await deployContract("ClaimRegistry", [
+    roleManager.address,
+    policyRegistry.address,
+  ]);
+
+  const policyRegistryContract = await hre.ethers.getContractAt(
+    "PolicyRegistry",
+    policyRegistry.address,
+  );
+  const setTx = await policyRegistryContract.setClaimRegistry(
+    claimRegistry.address,
+  );
+  await setTx.wait();
 
   const projectRoot = process.cwd();
   const deploymentsDir = path.join(projectRoot, "deployments");
@@ -53,12 +66,19 @@ async function main() {
     addresses: {
       RoleManager: roleManager.address,
       PolicyRegistry: policyRegistry.address,
+      ClaimRegistry: claimRegistry.address,
     },
     contracts: {
       RoleManager: roleManager,
       PolicyRegistry: {
         ...policyRegistry,
         roleManager: roleManager.address,
+        claimRegistry: claimRegistry.address,
+      },
+      ClaimRegistry: {
+        ...claimRegistry,
+        roleManager: roleManager.address,
+        policyRegistry: policyRegistry.address,
       },
     },
   };
@@ -70,6 +90,10 @@ async function main() {
   console.log(
     `Deployed PolicyRegistry on ${hre.network.name}: ${policyRegistry.address}`,
   );
+  console.log(
+    `Deployed ClaimRegistry on ${hre.network.name}: ${claimRegistry.address}`,
+  );
+  console.log(`PolicyRegistry.claimRegistry set to ${claimRegistry.address}`);
   console.log(`Saved deployment to ${path.relative(projectRoot, deploymentFile)}`);
 }
 

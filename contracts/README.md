@@ -53,11 +53,42 @@ contracts/
 | --- | --- | --- | --- |
 | `RoleManager` | `DEFAULT_ADMIN_ROLE`, `INSURER_ROLE`, `VERIFIER_ROLE`; admin grants/revokes, members renounce | `isAdmin`, `isInsurer`, `isVerifier` | OpenZeppelin `RoleGranted`, `RoleRevoked` |
 | `PolicyRegistry` | `INSURER_ROLE` issues; issuing insurer or admin changes status; admin sets claim registry; only claim registry consumes coverage | `issuePolicy`, `suspendPolicy`, `reactivatePolicy`, `cancelPolicy`, `markExpired`, `isActive`, `remainingCoverage`, `setClaimRegistry`, `consumeCoverage`, `getPolicy`, `policyCount`, `policiesOfHolder` | `PolicyIssued`, `PolicyStatusChanged`, `CoverageConsumed`, `ClaimRegistrySet` |
+| `ClaimRegistry` (C-1) | Holder submits own claim; insurer/admin assign; verifier self-claims; assigned verifier verifies/flags; assigned verifier or issuing insurer/admin requests info; claimant responds | `submitClaim`, `assignVerifier`, `claimForVerification`, `verifyClaim`, `flagClaim`, `requestInfo`, `respondToInfo`, `getClaim`, `claimCount`, `claimsOfClaimant`, `documentOwner` | `ClaimSubmitted`, `ClaimAssigned`, `EvidenceVerified`, `ClaimFlagged`, `InfoRequested`, `InfoProvided`, `ClaimStatusChanged` |
 
 `PolicyRegistry` stores amounts as unit-agnostic `uint256` values in the
 smallest unit of the future payout asset; Section D decides that asset. Policy
 ids are sequential from `1`, and holder pagination is capped at
 `MAX_PAGE_SIZE = 100`.
+
+## Claim lifecycle (C-1)
+
+```mermaid
+stateDiagram-v2
+    [*] --> Submitted: submitClaim
+    Submitted --> UnderVerification: assignVerifier / claimForVerification
+    UnderVerification --> Verified: verifyClaim
+    UnderVerification --> InfoRequested: flagClaim / requestInfo
+    Verified --> InfoRequested: requestInfo
+    InfoRequested --> UnderVerification: respondToInfo
+    Verified --> Approved: C-2 approve
+    Verified --> Rejected: C-2 reject
+    Approved --> Paid: C-2 payout hook
+```
+
+## Function-by-role (ClaimRegistry C-1)
+
+| Role / caller | Functions |
+| --- | --- |
+| Policy holder (claimant) | `submitClaim`, `respondToInfo`, read views |
+| Insurer / Admin | `assignVerifier`, `requestInfo` (issuing insurer or admin) |
+| Verifier (`VERIFIER_ROLE`) | `claimForVerification`, `verifyClaim`, `flagClaim`, `requestInfo` when assigned |
+| Anyone | `getClaim`, `claimCount`, `claimsOfClaimant`, `documentOwner` |
+
+## Frontend-difference notes (ClaimRegistry C-1)
+
+- Frontend `claimService.flag()` moved claims to `info_requested` with no confidence/report; contract `flagClaim` follows that status move but also requires `reportHash`, `confidence 0..100`, sets `flagged=true`, and emits `ClaimFlagged`.
+- Frontend `submit` auto-anchored `txHash` and stored many display fields (claimNumber, names, location, fraudScore); contract stores only on-chain hashes/ids/amounts/status, and tx anchoring remains an off-chain/indexer concern.
+- Frontend verifier report used checklist/comments/recommendation; contract stores `reportHash` + `confidence` + `flagged`, keeping detailed report content off-chain by hash reference.
 
 ## Frontend mapping
 
