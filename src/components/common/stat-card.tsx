@@ -39,24 +39,35 @@ export function StatCard({
   const tones = ACCENTS[accent];
   const TrendIcon = trend === "up" ? ArrowUpRight : trend === "down" ? ArrowDownRight : Minus;
   const trendColor =
-    trend === "up" ? "text-success" : trend === "down" ? "text-destructive" : "text-muted-foreground";
+    trend === "up"
+      ? "text-success"
+      : trend === "down"
+        ? "text-destructive"
+        : "text-muted-foreground";
 
   return (
     <div
       className={cn(
         "group relative overflow-hidden rounded-2xl border border-border bg-card p-5 shadow-soft transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lift",
-        className
+        className,
       )}
     >
       <div
         className={cn(
           "pointer-events-none absolute -right-10 -top-10 h-28 w-28 rounded-full opacity-0 blur-2xl transition-opacity duration-500 group-hover:opacity-40",
-          tones.bg
+          tones.bg,
         )}
       />
       <div className="flex items-start justify-between gap-3">
         <p className="text-sm font-medium text-muted-foreground">{label}</p>
-        <span className={cn("flex h-9 w-9 items-center justify-center rounded-xl ring-1", tones.bg, tones.ring, tones.text)}>
+        <span
+          className={cn(
+            "flex h-9 w-9 items-center justify-center rounded-xl ring-1",
+            tones.bg,
+            tones.ring,
+            tones.text,
+          )}
+        >
           <Icon className="h-4.5 w-4.5" />
         </span>
       </div>

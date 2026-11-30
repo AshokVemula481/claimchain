@@ -173,9 +173,7 @@ function HeroVisual() {
               <p className="font-display text-sm font-semibold text-foreground">
                 Claim CLM-2026-2412
               </p>
-              <p className="font-mono text-[11px] text-muted-foreground">
-                0x71C4…9A3f · Vehicle
-              </p>
+              <p className="font-mono text-[11px] text-muted-foreground">0x71C4…9A3f · Vehicle</p>
             </div>
           </div>
           <span className="rounded-full border border-success/25 bg-success/12 px-2.5 py-0.5 text-xs font-medium text-success">
@@ -194,18 +192,20 @@ function HeroVisual() {
             >
               <span
                 className={`flex h-7 w-7 items-center justify-center rounded-full text-[11px] font-semibold ${
-                  step.done
-                    ? "bg-success/15 text-success"
-                    : "bg-secondary text-muted-foreground"
+                  step.done ? "bg-success/15 text-success" : "bg-secondary text-muted-foreground"
                 }`}
               >
                 {step.done ? <BadgeCheck className="h-4 w-4" /> : i + 1}
               </span>
-              <span className={`text-sm ${step.done ? "text-foreground" : "text-muted-foreground"}`}>
+              <span
+                className={`text-sm ${step.done ? "text-foreground" : "text-muted-foreground"}`}
+              >
                 {step.label}
               </span>
               {step.done && (
-                <span className="ml-auto font-mono text-[10px] text-muted-foreground">confirmed</span>
+                <span className="ml-auto font-mono text-[10px] text-muted-foreground">
+                  confirmed
+                </span>
               )}
             </motion.div>
           ))}

@@ -136,7 +136,11 @@ export function PolicyTable({
       {filtered.length === 0 ? (
         <EmptyState
           icon={WalletCards}
-          title={search || type !== "all" || status !== "all" ? "No matching policies" : "No policies yet"}
+          title={
+            search || type !== "all" || status !== "all"
+              ? "No matching policies"
+              : "No policies yet"
+          }
           description={
             search || type !== "all" || status !== "all"
               ? "Try adjusting your search or filters."
@@ -161,7 +165,9 @@ export function PolicyTable({
               {filtered.map((policy) => (
                 <TableRow key={policy.id}>
                   <TableCell>
-                    <span className="font-mono text-xs text-muted-foreground">{policy.policyNumber}</span>
+                    <span className="font-mono text-xs text-muted-foreground">
+                      {policy.policyNumber}
+                    </span>
                     <span className="block max-w-[220px] truncate text-sm font-medium text-foreground">
                       {policy.assetDescription}
                     </span>
@@ -183,7 +189,8 @@ export function PolicyTable({
                   </TableCell>
                   <TableCell className="hidden lg:table-cell">
                     <span className="text-sm text-muted-foreground">
-                      {formatDate(policy.startDate, "short")} — {formatDate(policy.endDate, "short")}
+                      {formatDate(policy.startDate, "short")} —{" "}
+                      {formatDate(policy.endDate, "short")}
                     </span>
                   </TableCell>
                   <TableCell>

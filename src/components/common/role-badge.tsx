@@ -26,7 +26,7 @@ export function RoleBadge({ role, className }: { role: Role; className?: string 
       className={cn(
         "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium",
         ROLE_TONE[role],
-        className
+        className,
       )}
     >
       <Icon className="h-3.5 w-3.5" />

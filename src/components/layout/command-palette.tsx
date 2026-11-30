@@ -2,15 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import {
-  ArrowRight,
-  FileStack,
-  Moon,
-  Search,
-  Sun,
-  Wallet,
-  WalletCards,
-} from "lucide-react";
+import { ArrowRight, FileStack, Moon, Search, Sun, Wallet, WalletCards } from "lucide-react";
 import { useTheme } from "next-themes";
 import type { Claim, Policy } from "@/types";
 import { claimService, policyService } from "@/services";
@@ -101,15 +93,17 @@ export function CommandPalette() {
                           ? `/insurer/claims/${claim.id}`
                           : role === "verifier"
                             ? `/verifier/claims/${claim.id}`
-                            : `/customer/claims/${claim.id}`
-                      )
+                            : `/customer/claims/${claim.id}`,
+                      ),
                     )
                   }
                 >
                   <FileStack />
                   <span className="font-mono text-xs">{claim.claimNumber}</span>
                   <span className="truncate text-muted-foreground">{claim.customerName}</span>
-                  <span className="ml-auto text-xs font-medium">{formatCurrency(claim.amount)}</span>
+                  <span className="ml-auto text-xs font-medium">
+                    {formatCurrency(claim.amount)}
+                  </span>
                 </CommandItem>
               ))}
             </CommandGroup>
@@ -129,15 +123,17 @@ export function CommandPalette() {
                       router.push(
                         role === "insurer"
                           ? `/insurer/policies`
-                          : `/customer/policies/${policy.id}`
-                      )
+                          : `/customer/policies/${policy.id}`,
+                      ),
                     )
                   }
                 >
                   <WalletCards />
                   <span className="font-mono text-xs">{policy.policyNumber}</span>
                   <span className="truncate text-muted-foreground">{policy.customerName}</span>
-                  <span className="ml-auto text-xs">{formatCurrency(policy.coverageAmount, "USD", { compact: true })}</span>
+                  <span className="ml-auto text-xs">
+                    {formatCurrency(policy.coverageAmount, "USD", { compact: true })}
+                  </span>
                 </CommandItem>
               ))}
             </CommandGroup>
@@ -155,9 +151,7 @@ export function CommandPalette() {
           </CommandItem>
           <CommandItem
             value="action toggle theme dark light"
-            onSelect={() =>
-              run(() => setTheme(resolvedTheme === "dark" ? "light" : "dark"))
-            }
+            onSelect={() => run(() => setTheme(resolvedTheme === "dark" ? "light" : "dark"))}
           >
             {resolvedTheme === "dark" ? <Sun /> : <Moon />}
             Toggle appearance

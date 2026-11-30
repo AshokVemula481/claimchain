@@ -46,9 +46,9 @@ export function TrustSection() {
             Built on verifiable truth, not paperwork
           </h2>
           <p className="text-muted-foreground">
-            Traditional claims rely on siloed records and manual reconciliation. ClaimChain makes the
-            entire lifecycle independently verifiable, so disputes become a lookup rather than an
-            investigation.
+            Traditional claims rely on siloed records and manual reconciliation. ClaimChain makes
+            the entire lifecycle independently verifiable, so disputes become a lookup rather than
+            an investigation.
           </p>
           <div className="flex flex-wrap gap-3 pt-2">
             {["SOC 2 aligned", "GDPR aware", "Zero-custody design"].map((tag) => (

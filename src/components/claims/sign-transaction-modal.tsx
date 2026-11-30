@@ -3,14 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
-import {
-  ArrowRight,
-  CheckCircle2,
-  Fuel,
-  Loader2,
-  Wallet,
-  XCircle,
-} from "lucide-react";
+import { ArrowRight, CheckCircle2, Fuel, Loader2, Wallet, XCircle } from "lucide-react";
 import { walletService } from "@/services";
 import { APP_CONFIG } from "@/lib/constants";
 import { formatEth, truncateHash } from "@/lib/format";
@@ -55,7 +48,11 @@ export function SignTransactionModal({
   const router = useRouter();
   const [phase, setPhase] = useState<Phase>("confirm");
   const [simulateFailure, setSimulateFailure] = useState(false);
-  const [result, setResult] = useState<{ txHash: string; blockNumber: number; gasUsed: number } | null>(null);
+  const [result, setResult] = useState<{
+    txHash: string;
+    blockNumber: number;
+    gasUsed: number;
+  } | null>(null);
   const [signResult, setSignResult] = useState<SignResult | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -78,7 +75,7 @@ export function SignTransactionModal({
     try {
       const signed = await walletService.signTransaction(
         { to, valueEth, description },
-        simulateFailure
+        simulateFailure,
       );
       const committed = await onCommitted(signed.txHash);
       setResult(signed);
@@ -95,7 +92,12 @@ export function SignTransactionModal({
       <DialogContent className="max-w-md" hideClose>
         <AnimatePresence mode="wait">
           {phase === "confirm" && (
-            <motion.div key="confirm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+            <motion.div
+              key="confirm"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+            >
               <DialogHeader>
                 <div className="mb-1 flex h-12 w-12 items-center justify-center rounded-2xl gradient-primary text-white shadow-glow">
                   <Wallet className="h-5 w-5" />
@@ -114,7 +116,9 @@ export function SignTransactionModal({
                 </div>
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-muted-foreground">To</span>
-                  <span className="font-mono text-xs text-foreground">{truncateHash(to, 12, 8)}</span>
+                  <span className="font-mono text-xs text-foreground">
+                    {truncateHash(to, 12, 8)}
+                  </span>
                 </div>
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-muted-foreground">Network</span>
@@ -138,7 +142,11 @@ export function SignTransactionModal({
                   <Label htmlFor="simulate-fail" className="text-xs text-muted-foreground">
                     Simulate a rejected signature
                   </Label>
-                  <Switch id="simulate-fail" checked={simulateFailure} onCheckedChange={setSimulateFailure} />
+                  <Switch
+                    id="simulate-fail"
+                    checked={simulateFailure}
+                    onCheckedChange={setSimulateFailure}
+                  />
                 </div>
               )}
 
@@ -189,11 +197,14 @@ export function SignTransactionModal({
               <div>
                 <p className="font-display text-lg font-semibold">Transaction confirmed</p>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  Block #{result.blockNumber.toLocaleString()} · {result.gasUsed.toLocaleString()} gas
+                  Block #{result.blockNumber.toLocaleString()} · {result.gasUsed.toLocaleString()}{" "}
+                  gas
                 </p>
               </div>
               <div className="flex w-full items-center justify-between gap-2 rounded-xl border border-border bg-secondary/30 p-3 text-xs">
-                <span className="font-mono text-muted-foreground">{truncateHash(result.txHash, 14, 10)}</span>
+                <span className="font-mono text-muted-foreground">
+                  {truncateHash(result.txHash, 14, 10)}
+                </span>
                 <CopyButton value={result.txHash} label="Copy tx hash" />
               </div>
               <Button
@@ -225,7 +236,11 @@ export function SignTransactionModal({
                 <p className="mt-1 max-w-xs text-sm text-muted-foreground">{error}</p>
               </div>
               <div className="flex w-full flex-col gap-2 sm:flex-row">
-                <Button variant="outline" className="flex-1" onClick={() => handleOpenChange(false)}>
+                <Button
+                  variant="outline"
+                  className="flex-1"
+                  onClick={() => handleOpenChange(false)}
+                >
                   Cancel
                 </Button>
                 <Button variant="gradient" className="flex-1" onClick={handleSign}>

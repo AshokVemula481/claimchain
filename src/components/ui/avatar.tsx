@@ -12,7 +12,7 @@ const Avatar = React.forwardRef<
     ref={ref}
     className={cn(
       "relative flex h-9 w-9 shrink-0 overflow-hidden rounded-full ring-1 ring-border",
-      className
+      className,
     )}
     {...props}
   />
@@ -39,7 +39,7 @@ const AvatarFallback = React.forwardRef<
     ref={ref}
     className={cn(
       "flex h-full w-full items-center justify-center rounded-full bg-secondary text-xs font-semibold text-secondary-foreground",
-      className
+      className,
     )}
     {...props}
   />

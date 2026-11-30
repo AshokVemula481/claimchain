@@ -1,14 +1,6 @@
 "use client";
 
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { formatCurrency } from "@/lib/format";
 import { ChartTooltip } from "@/components/charts/chart-tooltip";
 
@@ -51,7 +43,10 @@ export function VolumeBarChart({
             tickFormatter={(value: number) => formatCurrency(value, currency, { compact: true })}
             width={64}
           />
-          <Tooltip content={<ChartTooltip currency={currency} />} cursor={{ fill: "var(--secondary)", opacity: 0.4 }} />
+          <Tooltip
+            content={<ChartTooltip currency={currency} />}
+            cursor={{ fill: "var(--secondary)", opacity: 0.4 }}
+          />
           {series.map((s) => (
             <Bar
               key={s.dataKey}

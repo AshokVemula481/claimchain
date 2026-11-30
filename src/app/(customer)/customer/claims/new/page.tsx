@@ -15,7 +15,7 @@ export default function SubmitClaimPage() {
   const { user } = useSessionStore();
   const policies = useAsync(
     () => (user ? policyService.listByCustomer(user.id) : Promise.resolve([])),
-    [user?.id]
+    [user?.id],
   );
 
   if (!user || policies.loading) {

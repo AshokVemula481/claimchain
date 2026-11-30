@@ -44,7 +44,9 @@ export default function VerifierClaimDetailsPage() {
         name: user.name,
       });
       claimAsync.setData(updated);
-      toast.success("Verification started", { description: `${claim.claimNumber} is assigned to you.` });
+      toast.success("Verification started", {
+        description: `${claim.claimNumber} is assigned to you.`,
+      });
     } catch (error) {
       toast.error("Could not start verification", {
         description: error instanceof Error ? error.message : "Please try again.",

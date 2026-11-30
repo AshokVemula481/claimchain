@@ -57,7 +57,7 @@ export function addDays(iso: string, days: number): string {
 export function daysBetween(a: string, b: string): number {
   return Math.max(
     0,
-    Math.round((new Date(b).getTime() - new Date(a).getTime()) / (1000 * 60 * 60 * 24))
+    Math.round((new Date(b).getTime() - new Date(a).getTime()) / (1000 * 60 * 60 * 24)),
   );
 }
 

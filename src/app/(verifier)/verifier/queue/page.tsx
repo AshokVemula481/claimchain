@@ -37,8 +37,8 @@ export default function VerifierQueuePage() {
       />
       <div className="flex items-start gap-3 rounded-2xl border border-border bg-secondary/30 p-4 text-sm text-muted-foreground">
         <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-        Every verification report is signed with your verifier wallet and anchored on-chain, creating
-        an immutable audit trail.
+        Every verification report is signed with your verifier wallet and anchored on-chain,
+        creating an immutable audit trail.
       </div>
     </PageTransition>
   );

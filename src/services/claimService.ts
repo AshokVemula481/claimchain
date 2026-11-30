@@ -7,7 +7,9 @@ import type {
   TimelineStep,
   VerifierChecklistItem,
 } from "@/types";
-import { db } from "@/lib/mock";
+import { db, persistDb } from "@/lib/mock";
+import { useUIStore } from "@/store/ui";
+import { createStatusNotification } from "./notificationService";
 import { ServiceError, mockId, respond } from "./base";
 
 export interface VerificationInput {
@@ -51,7 +53,7 @@ function randomHex(length: number): string {
 function emptyStatusCounts(): Record<ClaimStatus, number> {
   return ALL_STATUSES.reduce(
     (acc, status) => ({ ...acc, [status]: 0 }),
-    {} as Record<ClaimStatus, number>
+    {} as Record<ClaimStatus, number>,
   );
 }
 
@@ -62,7 +64,7 @@ function appendStep(
   actor: string,
   actorName: string,
   note?: string,
-  txHash?: string
+  txHash?: string,
 ): void {
   const step: TimelineStep = {
     status,
@@ -87,7 +89,7 @@ function logAudit(
   claim: Claim,
   actor: string,
   actorName: string,
-  txHash?: string
+  txHash?: string,
 ): void {
   const actorWallet = walletFor(actor);
   db.audit.unshift({
@@ -158,7 +160,7 @@ export const claimService = {
         result = result.filter(
           (c) =>
             c.claimNumber.toLowerCase().includes(term) ||
-            c.description.toLowerCase().includes(term)
+            c.description.toLowerCase().includes(term),
         );
       }
       result = [...result].sort((a, b) => {
@@ -174,7 +176,7 @@ export const claimService = {
     return respond(() =>
       db.claims
         .filter((c) => c.status === "submitted" || c.status === "under_verification")
-        .sort((a, b) => new Date(a.submittedAt).getTime() - new Date(b.submittedAt).getTime())
+        .sort((a, b) => new Date(a.submittedAt).getTime() - new Date(b.submittedAt).getTime()),
     );
   },
 
@@ -182,26 +184,25 @@ export const claimService = {
     return respond(() =>
       db.claims
         .filter((c) => c.status === "verified")
-        .sort((a, b) => new Date(a.submittedAt).getTime() - new Date(b.submittedAt).getTime())
+        .sort((a, b) => new Date(a.submittedAt).getTime() - new Date(b.submittedAt).getTime()),
     );
   },
 
-  async assign(
-    id: string,
-    actor: { wallet: string; name: string }
-  ): Promise<Claim> {
+  async assign(id: string, actor: { wallet: string; name: string }): Promise<Claim> {
     return respond(() => {
       const claim = db.claims.find((c) => c.id === id);
       if (!claim) throw new ServiceError(`Claim ${id} not found`, "NOT_FOUND");
       if (claim.status !== "submitted") {
         throw new ServiceError(
           `Only submitted claims can be assigned. Current status: ${claim.status}`,
-          "INVALID_STATUS"
+          "INVALID_STATUS",
         );
       }
       claim.status = "under_verification";
       appendStep(claim, "under_verification", "Verification Started", actor.wallet, actor.name);
       logAudit("ClaimAssigned", claim, actor.wallet, actor.name);
+      createStatusNotification(claim, "under_verification");
+      persistDb();
       return claim;
     });
   },
@@ -209,7 +210,7 @@ export const claimService = {
   async submit(
     draft: ClaimDraft,
     actor: { id: string; name: string; wallet: string; insurerId: string; insurerName: string },
-    signedTxHash?: string
+    signedTxHash?: string,
   ): Promise<Claim> {
     return respond(
       () => {
@@ -247,14 +248,34 @@ export const claimService = {
           actor.wallet,
           actor.name,
           `${draft.documents.length} document(s) hashed to IPFS.`,
-          anchoredTxHash
+          anchoredTxHash,
         );
         db.claims.unshift(claim);
         logAudit("ClaimSubmitted", claim, actor.wallet, actor.name, anchoredTxHash);
+        createStatusNotification(claim, "submitted");
+        persistDb();
         return claim;
       },
-      { min: 400, max: 900 }
+      { min: 400, max: 900 },
     );
+  },
+
+  async markDocumentVerified(id: string, documentId: string, verified: boolean): Promise<Claim> {
+    return respond(() => {
+      const claim = db.claims.find((c) => c.id === id);
+      if (!claim) throw new ServiceError(`Claim ${id} not found`, "NOT_FOUND");
+      if (claim.status !== "under_verification") {
+        throw new ServiceError(
+          `Only claims under verification can have documents verified. Current status: ${claim.status}`,
+          "INVALID_STATUS",
+        );
+      }
+      const document = claim.documents.find((doc) => doc.id === documentId);
+      if (!document) throw new ServiceError(`Document ${documentId} not found`, "NOT_FOUND");
+      document.verifiedOnChain = verified;
+      persistDb();
+      return claim;
+    });
   },
 
   async verify(id: string, input: VerificationInput, signedTxHash?: string): Promise<Claim> {
@@ -264,9 +285,20 @@ export const claimService = {
       if (claim.status !== "under_verification") {
         throw new ServiceError(
           `Only claims under verification can be verified. Current status: ${claim.status}`,
-          "INVALID_STATUS"
+          "INVALID_STATUS",
         );
       }
+      const strictDocuments = useUIStore.getState().settings.strictDocumentVerification;
+      if (strictDocuments) {
+        const unverified = claim.documents.filter((doc) => !doc.verifiedOnChain);
+        if (unverified.length > 0) {
+          throw new ServiceError(
+            `Mark all ${unverified.length} document(s) as verified before submitting this report.`,
+            "DOCUMENTS_NOT_VERIFIED",
+          );
+        }
+      }
+
       const now = new Date().toISOString();
       claim.verifierId = input.verifierId;
       claim.verifierReport = {
@@ -280,7 +312,9 @@ export const claimService = {
         comments: input.comments,
         confidence: input.confidence,
       };
-      claim.documents = claim.documents.map((doc) => ({ ...doc, verifiedOnChain: true }));
+      if (!strictDocuments) {
+        claim.documents = claim.documents.map((doc) => ({ ...doc, verifiedOnChain: true }));
+      }
 
       claim.status = "verified";
       appendStep(
@@ -290,27 +324,42 @@ export const claimService = {
         input.verifierWallet,
         input.verifierName,
         `${input.comments} (${input.recommendation === "reject" ? "flagged for insurer decision" : input.recommendation === "needs_info" ? "additional information flagged for insurer" : "recommended for approval"})`,
-        signedTxHash
+        signedTxHash,
       );
       logAudit("EvidenceVerified", claim, input.verifierWallet, input.verifierName, signedTxHash);
+      createStatusNotification(claim, "verified");
+      persistDb();
       return claim;
     });
   },
 
-  async flag(id: string, comments: string, actor: { wallet: string; name: string }): Promise<Claim> {
+  async flag(
+    id: string,
+    comments: string,
+    actor: { wallet: string; name: string },
+  ): Promise<Claim> {
     return respond(() => {
       const claim = db.claims.find((c) => c.id === id);
       if (!claim) throw new ServiceError(`Claim ${id} not found`, "NOT_FOUND");
       if (claim.status !== "under_verification") {
         throw new ServiceError(
           `Only claims under verification can be flagged. Current status: ${claim.status}`,
-          "INVALID_STATUS"
+          "INVALID_STATUS",
         );
       }
       claim.status = "info_requested";
       claim.infoRequest = comments;
-      appendStep(claim, "info_requested", "Information Requested", actor.wallet, actor.name, comments);
+      appendStep(
+        claim,
+        "info_requested",
+        "Information Requested",
+        actor.wallet,
+        actor.name,
+        comments,
+      );
       logAudit("InfoRequested", claim, actor.wallet, actor.name);
+      createStatusNotification(claim, "info_requested");
+      persistDb();
       return claim;
     });
   },
@@ -320,7 +369,7 @@ export const claimService = {
     decision: "approved" | "rejected",
     reason: string,
     actor: { wallet: string; name: string },
-    signedTxHash?: string
+    signedTxHash?: string,
   ): Promise<Claim> {
     return respond(() => {
       const claim = db.claims.find((c) => c.id === id);
@@ -328,7 +377,7 @@ export const claimService = {
       if (claim.status !== "verified") {
         throw new ServiceError(
           `Only verified claims can be decided. Current status: ${claim.status}`,
-          "INVALID_STATUS"
+          "INVALID_STATUS",
         );
       }
       claim.status = decision;
@@ -340,14 +389,14 @@ export const claimService = {
         actor.wallet,
         actor.name,
         reason,
-        signedTxHash
+        signedTxHash,
       );
       logAudit(
         decision === "approved" ? "ClaimApproved" : "ClaimRejected",
         claim,
         actor.wallet,
         actor.name,
-        signedTxHash
+        signedTxHash,
       );
 
       if (decision === "approved") {
@@ -365,6 +414,8 @@ export const claimService = {
           txHash: signedTxHash ?? `0x${randomHex(64)}`,
         });
       }
+      createStatusNotification(claim, decision);
+      persistDb();
       return claim;
     });
   },
@@ -372,7 +423,7 @@ export const claimService = {
   async requestInfo(
     id: string,
     message: string,
-    actor: { wallet: string; name: string }
+    actor: { wallet: string; name: string },
   ): Promise<Claim> {
     return respond(() => {
       const claim = db.claims.find((c) => c.id === id);
@@ -380,13 +431,22 @@ export const claimService = {
       if (claim.status !== "under_verification" && claim.status !== "verified") {
         throw new ServiceError(
           `Information cannot be requested for a ${claim.status} claim`,
-          "INVALID_STATUS"
+          "INVALID_STATUS",
         );
       }
       claim.status = "info_requested";
       claim.infoRequest = message;
-      appendStep(claim, "info_requested", "Information Requested", actor.wallet, actor.name, message);
+      appendStep(
+        claim,
+        "info_requested",
+        "Information Requested",
+        actor.wallet,
+        actor.name,
+        message,
+      );
       logAudit("InfoRequested", claim, actor.wallet, actor.name);
+      createStatusNotification(claim, "info_requested");
+      persistDb();
       return claim;
     });
   },
@@ -394,7 +454,7 @@ export const claimService = {
   async settle(
     id: string,
     actor: { wallet: string; name: string },
-    signedTxHash?: string
+    signedTxHash?: string,
   ): Promise<Claim> {
     return respond(() => {
       const claim = db.claims.find((c) => c.id === id);
@@ -402,7 +462,7 @@ export const claimService = {
       if (claim.status !== "approved") {
         throw new ServiceError(
           `Only approved claims can be settled. Current status: ${claim.status}`,
-          "INVALID_STATUS"
+          "INVALID_STATUS",
         );
       }
       claim.status = "paid";
@@ -414,21 +474,17 @@ export const claimService = {
         actor.wallet,
         actor.name,
         "Funds transferred to policyholder.",
-        signedTxHash
+        signedTxHash,
       );
-      logAudit(
-        "PayoutSettled",
-        claim,
-        actor.wallet,
-        actor.name,
-        signedTxHash
-      );
+      logAudit("PayoutSettled", claim, actor.wallet, actor.name, signedTxHash);
       const payout = db.payouts.find((p) => p.claimId === claim.id);
       if (payout) {
         payout.status = "paid";
         payout.paidAt = new Date().toISOString();
         if (signedTxHash) payout.txHash = signedTxHash;
       }
+      createStatusNotification(claim, "paid");
+      persistDb();
       return claim;
     });
   },
@@ -466,7 +522,7 @@ export const claimService = {
             ? 0
             : Math.round(
                 paidWithDays.reduce((sum, c) => sum + (c.settlementDays ?? 0), 0) /
-                  paidWithDays.length
+                  paidWithDays.length,
               ),
         averageFraudScore:
           claims.length === 0

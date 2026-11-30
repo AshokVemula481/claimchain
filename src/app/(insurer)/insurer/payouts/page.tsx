@@ -42,7 +42,9 @@ export default function InsurerPayoutsPage() {
     try {
       const updated = await payoutService.updateStatus(payout.id, "processing");
       replacePayout(updated);
-      toast.success("Payout processing", { description: `${payout.claimNumber} is being settled.` });
+      toast.success("Payout processing", {
+        description: `${payout.claimNumber} is being settled.`,
+      });
       void stats.refetch();
     } catch (error) {
       toast.error("Could not start payout", {
@@ -166,7 +168,11 @@ export default function InsurerPayoutsPage() {
             <Button variant="outline" onClick={() => setConfirming(null)}>
               Cancel
             </Button>
-            <Button variant="gradient" onClick={handleConfirmSettle} disabled={advancingId !== null}>
+            <Button
+              variant="gradient"
+              onClick={handleConfirmSettle}
+              disabled={advancingId !== null}
+            >
               {advancingId ? <Loader2 className="animate-spin" /> : <CheckCircle2 />}
               Sign &amp; settle
             </Button>

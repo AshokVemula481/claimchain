@@ -22,7 +22,7 @@ export function delay(ms: number): Promise<void> {
 
 export async function respond<T>(
   producer: () => T | Promise<T>,
-  options: { min?: number; max?: number } = {}
+  options: { min?: number; max?: number } = {},
 ): Promise<Awaited<T>> {
   const min = options.min ?? 180;
   const max = options.max ?? 520;

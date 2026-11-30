@@ -14,26 +14,61 @@ const CUSTOMERS = [
 ];
 
 const VERIFIERS = [
-  { name: "Dr. Helena Voss", email: "h.voss@stmartins-health.org", org: "St. Martin's Health", accent: "#ec4899" },
-  { name: "Marcus Reid", email: "m.reid@autocare-inspect.io", org: "AutoCare Inspections", accent: "#0ea5e9" },
-  { name: "Ingrid Larsson", email: "i.larsson@northsurvey.co", org: "NorthSurvey Assessors", accent: "#14b8a6" },
+  {
+    name: "Dr. Helena Voss",
+    email: "h.voss@stmartins-health.org",
+    org: "St. Martin's Health",
+    accent: "#ec4899",
+  },
+  {
+    name: "Marcus Reid",
+    email: "m.reid@autocare-inspect.io",
+    org: "AutoCare Inspections",
+    accent: "#0ea5e9",
+  },
+  {
+    name: "Ingrid Larsson",
+    email: "i.larsson@northsurvey.co",
+    org: "NorthSurvey Assessors",
+    accent: "#14b8a6",
+  },
 ];
 
 const INSURERS = [
-  { name: "Jonathan Pierce", email: "j.pierce@claimchain-insure.io", org: "ClaimChain Assurance", accent: "#6366f1" },
-  { name: "Rebecca Lang", email: "r.lang@claimchain-insure.io", org: "ClaimChain Assurance", accent: "#8b5cf6" },
+  {
+    name: "Jonathan Pierce",
+    email: "j.pierce@claimchain-insure.io",
+    org: "ClaimChain Assurance",
+    accent: "#6366f1",
+  },
+  {
+    name: "Rebecca Lang",
+    email: "r.lang@claimchain-insure.io",
+    org: "ClaimChain Assurance",
+    accent: "#8b5cf6",
+  },
 ];
 
 const ADMINS = [
-  { name: "Victor Adeyemi", email: "v.adeyemi@claimchain.io", org: "ClaimChain Foundation", accent: "#22c55e" },
-  { name: "Clara Mendes", email: "c.mendes@claimchain.io", org: "ClaimChain Foundation", accent: "#eab308" },
+  {
+    name: "Victor Adeyemi",
+    email: "v.adeyemi@claimchain.io",
+    org: "ClaimChain Foundation",
+    accent: "#22c55e",
+  },
+  {
+    name: "Clara Mendes",
+    email: "c.mendes@claimchain.io",
+    org: "ClaimChain Foundation",
+    accent: "#eab308",
+  },
 ];
 
 function build(
   records: { name: string; email: string; org?: string; accent?: string }[],
   role: Role,
   idPrefix: string,
-  startIndex: number
+  startIndex: number,
 ): User[] {
   return records.map((record, index) => ({
     id: `${idPrefix}_${String(startIndex + index).padStart(3, "0")}`,
@@ -45,7 +80,8 @@ function build(
     status: "active",
     joinedAt: daysAgo(400 + index * 37),
     lastActiveAt: daysAgo(index),
-    claimsHandled: role === "verifier" ? 40 + index * 23 : role === "insurer" ? 120 + index * 45 : undefined,
+    claimsHandled:
+      role === "verifier" ? 40 + index * 23 : role === "insurer" ? 120 + index * 45 : undefined,
     avatarAccent: record.accent,
   }));
 }

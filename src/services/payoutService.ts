@@ -1,5 +1,5 @@
 import type { Claim, Payout, PayoutStatus } from "@/types";
-import { db } from "@/lib/mock";
+import { db, persistDb } from "@/lib/mock";
 import { APP_CONFIG } from "@/lib/constants";
 import { ServiceError, respond } from "./base";
 import { claimService } from "./claimService";
@@ -14,10 +14,9 @@ import { walletService } from "./walletService";
 export const payoutService = {
   async list(status: PayoutStatus | "all" = "all"): Promise<Payout[]> {
     return respond(() => {
-      const payouts =
-        status === "all" ? db.payouts : db.payouts.filter((p) => p.status === status);
+      const payouts = status === "all" ? db.payouts : db.payouts.filter((p) => p.status === status);
       return [...payouts].sort(
-        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
       );
     });
   },
@@ -40,10 +39,11 @@ export const payoutService = {
       if (payout.status !== "pending" || status !== "processing") {
         throw new ServiceError(
           `Only pending payouts can move to processing. Current status: ${payout.status}`,
-          "INVALID_STATUS"
+          "INVALID_STATUS",
         );
       }
       payout.status = status;
+      persistDb();
       return payout;
     });
   },
@@ -51,7 +51,7 @@ export const payoutService = {
   async settleForClaim(
     claimId: string,
     actor: { wallet: string; name: string },
-    signedTxHash?: string
+    signedTxHash?: string,
   ): Promise<{ payout: Payout; claim: Claim }> {
     const payout = db.payouts.find((p) => p.claimId === claimId);
     if (!payout) throw new ServiceError(`No payout found for claim ${claimId}`, "NOT_FOUND");
@@ -61,16 +61,16 @@ export const payoutService = {
   async settlePayout(
     id: string,
     actor: { wallet: string; name: string },
-    signedTxHash?: string
+    signedTxHash?: string,
   ): Promise<{ payout: Payout; claim: Claim }> {
     return respond(
       async () => {
         const payout = db.payouts.find((p) => p.id === id);
         if (!payout) throw new ServiceError(`Payout ${id} not found`, "NOT_FOUND");
-        if (payout.status !== "processing") {
+        if (payout.status !== "pending" && payout.status !== "processing") {
           throw new ServiceError(
-            `Only processing payouts can be settled. Current status: ${payout.status}`,
-            "INVALID_STATUS"
+            `Only pending or processing payouts can be settled. Current status: ${payout.status}`,
+            "INVALID_STATUS",
           );
         }
         const claim = db.claims.find((c) => c.id === payout.claimId);
@@ -78,11 +78,14 @@ export const payoutService = {
         if (claim.status !== "approved") {
           throw new ServiceError(
             `Only approved claims can be settled. Current status: ${claim.status}`,
-            "INVALID_STATUS"
+            "INVALID_STATUS",
           );
         }
         if (!actor.wallet || actor.wallet === "0x0") {
-          throw new ServiceError("A connected wallet is required to settle a payout", "WALLET_REQUIRED");
+          throw new ServiceError(
+            "A connected wallet is required to settle a payout",
+            "WALLET_REQUIRED",
+          );
         }
 
         const signedTx =
@@ -99,7 +102,7 @@ export const payoutService = {
         const updatedPayout = db.payouts.find((p) => p.id === id)!;
         return { payout: updatedPayout, claim: updatedClaim };
       },
-      { min: 400, max: 700 }
+      { min: 400, max: 700 },
     );
   },
 };

@@ -1,11 +1,4 @@
-import {
-  Blocks,
-  Clock4,
-  FileSearch,
-  Fingerprint,
-  ShieldCheck,
-  Waypoints,
-} from "lucide-react";
+import { Blocks, Clock4, FileSearch, Fingerprint, ShieldCheck, Waypoints } from "lucide-react";
 import { FadeIn } from "@/components/common/page-transition";
 
 const FEATURES = [

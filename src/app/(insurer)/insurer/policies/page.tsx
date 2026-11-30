@@ -20,7 +20,9 @@ export default function InsurerPoliciesPage() {
   const handleStatusChange = async (policy: Policy, status: PolicyStatus) => {
     try {
       const updated = await policyService.updateStatus(policy.id, status);
-      policiesAsync.setData((policiesAsync.data ?? []).map((p) => (p.id === policy.id ? updated : p)));
+      policiesAsync.setData(
+        (policiesAsync.data ?? []).map((p) => (p.id === policy.id ? updated : p)),
+      );
       toast.success("Policy updated", { description: `${policy.policyNumber} is now ${status}.` });
     } catch (error) {
       toast.error("Could not update policy", {

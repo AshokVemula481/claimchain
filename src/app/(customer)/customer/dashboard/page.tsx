@@ -1,14 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import {
-  ArrowRight,
-  Banknote,
-  FilePlus2,
-  FileStack,
-  Timer,
-  WalletCards,
-} from "lucide-react";
+import { ArrowRight, Banknote, FilePlus2, FileStack, Timer, WalletCards } from "lucide-react";
 import { claimService, policyService } from "@/services";
 import { useSessionStore } from "@/store/session";
 import { useAsync } from "@/hooks/useAsync";

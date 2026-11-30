@@ -1,5 +1,5 @@
 import type { Policy, PolicyDraft, PolicyType } from "@/types";
-import { db } from "@/lib/mock";
+import { db, persistDb } from "@/lib/mock";
 import { ServiceError, mockId, respond } from "./base";
 
 export interface PolicyFilters {
@@ -60,7 +60,7 @@ export const policyService = {
       const policy: Policy = {
         id: mockId("pol"),
         policyNumber: `CC-${draft.type.slice(0, 2).toUpperCase()}-2026-${String(
-          1000 + db.policies.length * 7
+          1000 + db.policies.length * 7,
         ).padStart(4, "0")}`,
         type: draft.type,
         status: "pending",
@@ -80,6 +80,7 @@ export const policyService = {
         createdAt: now,
       };
       db.policies.unshift(policy);
+      persistDb();
       return policy;
     });
   },
@@ -89,6 +90,7 @@ export const policyService = {
       const policy = db.policies.find((p) => p.id === id);
       if (!policy) throw new ServiceError(`Policy ${id} not found`, "NOT_FOUND");
       policy.status = status;
+      persistDb();
       return policy;
     });
   },

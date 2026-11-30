@@ -58,7 +58,10 @@ export function TrendAreaChart({
             tickFormatter={(value: number) => formatCurrency(value, currency, { compact: true })}
             width={64}
           />
-          <Tooltip content={<ChartTooltip currency={currency} />} cursor={{ stroke: "var(--border)" }} />
+          <Tooltip
+            content={<ChartTooltip currency={currency} />}
+            cursor={{ stroke: "var(--border)" }}
+          />
           {series.map((s) => (
             <Area
               key={s.dataKey}

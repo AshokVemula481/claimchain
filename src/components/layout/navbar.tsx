@@ -5,6 +5,7 @@ import { Search } from "lucide-react";
 import { NAV_BY_ROLE, isActive } from "@/lib/nav";
 import { useSessionStore } from "@/store/session";
 import { useUIStore } from "@/store/ui";
+import { Badge } from "@/components/ui/badge";
 import { MobileNav } from "@/components/layout/mobile-nav";
 import { NotificationsDropdown } from "@/components/layout/notifications-dropdown";
 import { RoleSwitcher } from "@/components/layout/role-switcher";
@@ -42,6 +43,9 @@ export function Navbar() {
       </button>
 
       <div className="flex items-center gap-1.5">
+        <Badge variant="warning" className="hidden px-2 py-0.5 text-[10px] sm:inline-flex">
+          Demo mode
+        </Badge>
         <RoleSwitcher compact />
         <ThemeToggle />
         <NotificationsDropdown />

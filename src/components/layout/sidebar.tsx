@@ -25,10 +25,15 @@ export function Sidebar() {
     <aside
       className={cn(
         "sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-sidebar-border bg-sidebar transition-[width] duration-300 lg:flex",
-        sidebarCollapsed ? "w-[84px]" : "w-[268px]"
+        sidebarCollapsed ? "w-[84px]" : "w-[268px]",
       )}
     >
-      <div className={cn("flex h-16 items-center border-b border-sidebar-border px-5", sidebarCollapsed && "justify-center px-0")}>
+      <div
+        className={cn(
+          "flex h-16 items-center border-b border-sidebar-border px-5",
+          sidebarCollapsed && "justify-center px-0",
+        )}
+      >
         <Logo showWordmark={!sidebarCollapsed} href={`/${role}/dashboard`} />
       </div>
 
@@ -44,7 +49,7 @@ export function Sidebar() {
                 active
                   ? "text-foreground"
                   : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground",
-                sidebarCollapsed && "justify-center px-0"
+                sidebarCollapsed && "justify-center px-0",
               )}
               aria-current={active ? "page" : undefined}
             >
@@ -55,7 +60,9 @@ export function Sidebar() {
                   transition={{ type: "spring", stiffness: 380, damping: 32 }}
                 />
               )}
-              <item.icon className={cn("relative h-[18px] w-[18px] shrink-0", active && "text-primary")} />
+              <item.icon
+                className={cn("relative h-[18px] w-[18px] shrink-0", active && "text-primary")}
+              />
               {!sidebarCollapsed && <span className="relative">{item.label}</span>}
             </Link>
           );
@@ -107,7 +114,11 @@ export function Sidebar() {
             className="text-muted-foreground"
             aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
           >
-            {sidebarCollapsed ? <PanelLeft className="h-4 w-4" /> : <ChevronsLeft className="h-4 w-4" />}
+            {sidebarCollapsed ? (
+              <PanelLeft className="h-4 w-4" />
+            ) : (
+              <ChevronsLeft className="h-4 w-4" />
+            )}
           </Button>
         </div>
       </div>

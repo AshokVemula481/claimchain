@@ -13,7 +13,7 @@ export function PageHeader({ title, description, actions, eyebrow, className }: 
     <div
       className={cn(
         "flex flex-col gap-4 pb-2 sm:flex-row sm:items-end sm:justify-between",
-        className
+        className,
       )}
     >
       <div className="space-y-1.5">

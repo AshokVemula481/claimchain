@@ -60,13 +60,13 @@ export const walletService = {
    */
   async signTransaction(
     input: { to: string; valueEth: number; description: string },
-    shouldFail = false
+    shouldFail = false,
   ): Promise<SignedTransaction> {
     await delay(1800 + Math.random() * 1200);
     if (shouldFail) {
       throw new ServiceError(
         "Transaction rejected in wallet: user denied the signature request.",
-        "USER_REJECTED"
+        "USER_REJECTED",
       );
     }
     // TODO(web3): const tx = await signer.sendTransaction({...}); await tx.wait();

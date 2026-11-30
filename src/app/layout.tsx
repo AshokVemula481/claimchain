@@ -28,14 +28,7 @@ export const metadata: Metadata = {
     template: `%s · ${APP_CONFIG.name}`,
   },
   description: APP_CONFIG.description,
-  keywords: [
-    "insurance",
-    "blockchain",
-    "claims",
-    "web3",
-    "smart contracts",
-    "audit trail",
-  ],
+  keywords: ["insurance", "blockchain", "claims", "web3", "smart contracts", "audit trail"],
   authors: [{ name: APP_CONFIG.name }],
   openGraph: {
     title: `${APP_CONFIG.name} — ${APP_CONFIG.tagline}`,
@@ -56,6 +49,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html
       lang="en"
       suppressHydrationWarning
+      data-scroll-behavior="smooth"
       className={`${inter.variable} ${display.variable} ${mono.variable}`}
     >
       <body className="min-h-dvh bg-background font-sans text-foreground antialiased">

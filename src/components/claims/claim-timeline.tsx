@@ -82,7 +82,7 @@ export function ClaimTimeline({ claim, className }: { claim: Claim; className?: 
                   step.state === "complete" && "border-success bg-success text-white",
                   step.state === "current" &&
                     "border-primary bg-primary text-white animate-pulse-ring",
-                  step.state === "pending" && "border-border bg-secondary text-muted-foreground"
+                  step.state === "pending" && "border-border bg-secondary text-muted-foreground",
                 )}
               >
                 {step.state === "complete" ? (
@@ -97,7 +97,7 @@ export function ClaimTimeline({ claim, className }: { claim: Claim; className?: 
                 <span
                   className={cn(
                     "mt-1 w-0.5 flex-1 rounded-full",
-                    step.state === "complete" ? "bg-success/40" : "bg-border"
+                    step.state === "complete" ? "bg-success/40" : "bg-border",
                   )}
                 />
               )}
@@ -108,7 +108,7 @@ export function ClaimTimeline({ claim, className }: { claim: Claim; className?: 
                 <p
                   className={cn(
                     "text-sm font-semibold",
-                    step.state === "pending" ? "text-muted-foreground" : "text-foreground"
+                    step.state === "pending" ? "text-muted-foreground" : "text-foreground",
                   )}
                 >
                   {step.label}

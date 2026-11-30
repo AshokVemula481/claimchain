@@ -71,8 +71,8 @@ export const useSessionStore = create<SessionState>()(
       onRehydrateStorage: () => (state) => {
         state?.setHasHydrated(true);
       },
-    }
-  )
+    },
+  ),
 );
 
 export function roleHome(role: Role): string {

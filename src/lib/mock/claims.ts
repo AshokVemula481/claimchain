@@ -67,28 +67,76 @@ const STATUS_PLAN: ClaimStatus[] = [
 
 const INCIDENTS: Record<PolicyType, { description: string; location: string }[]> = {
   health: [
-    { description: "Emergency appendectomy and 4-day hospital admission at St. Martin's General.", location: "St. Martin's General Hospital, London" },
-    { description: "Day-surgery for torn meniscus following a football injury.", location: "Riverside Orthopaedic Clinic, Manchester" },
-    { description: "Extended physiotherapy programme (12 sessions) post shoulder dislocation.", location: "Northside Physio & Rehab" },
-    { description: "Diagnostic MRI and specialist consultation for recurring migraines.", location: "Beacon Neurology Centre" },
+    {
+      description: "Emergency appendectomy and 4-day hospital admission at St. Martin's General.",
+      location: "St. Martin's General Hospital, London",
+    },
+    {
+      description: "Day-surgery for torn meniscus following a football injury.",
+      location: "Riverside Orthopaedic Clinic, Manchester",
+    },
+    {
+      description: "Extended physiotherapy programme (12 sessions) post shoulder dislocation.",
+      location: "Northside Physio & Rehab",
+    },
+    {
+      description: "Diagnostic MRI and specialist consultation for recurring migraines.",
+      location: "Beacon Neurology Centre",
+    },
   ],
   vehicle: [
-    { description: "Rear-end collision at a roundabout; bumper, boot and sensor damage.", location: "A406 North Circular, London" },
-    { description: "Windscreen shattered by road debris on the motorway; full replacement.", location: "M1 Junction 12 southbound" },
-    { description: "Kerbed alloy wheel and damaged tyre on unlit road; alignment affected.", location: "Residential street, Leeds" },
-    { description: "Parked vehicle struck overnight; driver door and mirror damaged.", location: "Multi-storey car park, Birmingham" },
+    {
+      description: "Rear-end collision at a roundabout; bumper, boot and sensor damage.",
+      location: "A406 North Circular, London",
+    },
+    {
+      description: "Windscreen shattered by road debris on the motorway; full replacement.",
+      location: "M1 Junction 12 southbound",
+    },
+    {
+      description: "Kerbed alloy wheel and damaged tyre on unlit road; alignment affected.",
+      location: "Residential street, Leeds",
+    },
+    {
+      description: "Parked vehicle struck overnight; driver door and mirror damaged.",
+      location: "Multi-storey car park, Birmingham",
+    },
   ],
   property: [
-    { description: "Burst pipe under kitchen floor; water damage to flooring and cabinetry.", location: "14 Camden Row, London" },
-    { description: "Storm damage — roof tiles displaced, ceiling water ingress.", location: "Riverside Court, Manchester" },
-    { description: "Attempted burglary; forced rear door and stolen electronics.", location: "88 Kingsway High Street" },
-    { description: "Fire damage in utility room; smoke damage to adjacent walls.", location: "Dockside Industrial Park, Unit 12" },
+    {
+      description: "Burst pipe under kitchen floor; water damage to flooring and cabinetry.",
+      location: "14 Camden Row, London",
+    },
+    {
+      description: "Storm damage — roof tiles displaced, ceiling water ingress.",
+      location: "Riverside Court, Manchester",
+    },
+    {
+      description: "Attempted burglary; forced rear door and stolen electronics.",
+      location: "88 Kingsway High Street",
+    },
+    {
+      description: "Fire damage in utility room; smoke damage to adjacent walls.",
+      location: "Dockside Industrial Park, Unit 12",
+    },
   ],
   life: [
-    { description: "Critical illness diagnosis claim — supporting oncology report provided.", location: "The Royal Marsden Hospital" },
-    { description: "Terminal illness accelerated benefit claim.", location: "St. Thomas' Hospital, London" },
-    { description: "Permanent disability benefit claim following workplace accident.", location: "Northgate Occupational Health" },
-    { description: "Death benefit claim submitted by named beneficiary.", location: "Not applicable" },
+    {
+      description: "Critical illness diagnosis claim — supporting oncology report provided.",
+      location: "The Royal Marsden Hospital",
+    },
+    {
+      description: "Terminal illness accelerated benefit claim.",
+      location: "St. Thomas' Hospital, London",
+    },
+    {
+      description: "Permanent disability benefit claim following workplace accident.",
+      location: "Northgate Occupational Health",
+    },
+    {
+      description: "Death benefit claim submitted by named beneficiary.",
+      location: "Not applicable",
+    },
   ],
 };
 
@@ -110,7 +158,12 @@ const DOC_NAMES: Record<DocumentType, string> = {
   other: "Supporting Document",
 };
 
-function buildDocuments(type: PolicyType, verified: boolean, count: number, uploadedAt: string): Document[] {
+function buildDocuments(
+  type: PolicyType,
+  verified: boolean,
+  count: number,
+  uploadedAt: string,
+): Document[] {
   const pool = DOC_TYPES_BY_POLICY[type];
   const docs: Document[] = [];
   for (let i = 0; i < count; i += 1) {
@@ -148,7 +201,7 @@ function buildTimeline(
   documents: Document[],
   customer: { wallet: string; name: string },
   verifier: (typeof mockUsers)[number],
-  submissionHash: string
+  submissionHash: string,
 ): TimelineStep[] {
   const insurer = mockUsers.filter((u) => u.role === "insurer")[0];
 
@@ -269,7 +322,9 @@ export const mockClaims: Claim[] = STATUS_PLAN.map((status, i) => {
   const latestMs = Math.min(submittedMs, policyEndMs);
   const incidentMs =
     latestMs >= earliestMs ? submittedMs - intBetween(rng, 1, 5) * 86_400_000 : latestMs;
-  const incidentDate = new Date(Math.min(Math.max(incidentMs, earliestMs), latestMs)).toISOString().slice(0, 10);
+  const incidentDate = new Date(Math.min(Math.max(incidentMs, earliestMs), latestMs))
+    .toISOString()
+    .slice(0, 10);
   const verified = needsActivePolicy;
   const documents = buildDocuments(policy.type, verified, intBetween(rng, 2, 5), submittedAt);
 
@@ -311,7 +366,8 @@ export const mockClaims: Claim[] = STATUS_PLAN.map((status, i) => {
   };
 
   const customerWallet =
-    mockUsers.find((u) => u.id === policy.customerId)?.walletAddress ?? "0x0000000000000000000000000000000000000000";
+    mockUsers.find((u) => u.id === policy.customerId)?.walletAddress ??
+    "0x0000000000000000000000000000000000000000";
   claim.timeline = buildTimeline(
     status,
     submittedAt,
@@ -322,14 +378,19 @@ export const mockClaims: Claim[] = STATUS_PLAN.map((status, i) => {
       name: policy.customerName,
     },
     verifier,
-    submissionHash
+    submissionHash,
   );
   const lastStep = [...claim.timeline].reverse().find((s) => s.timestamp);
   claim.updatedAt = lastStep?.timestamp ?? submittedAt;
 
   if (["verified", "approved", "paid", "rejected"].includes(status)) {
     claim.verifierId = verifier.id;
-    claim.verifierReport = buildVerifierReport(claim, verifier.name, verifier.walletAddress, status === "rejected");
+    claim.verifierReport = buildVerifierReport(
+      claim,
+      verifier.name,
+      verifier.walletAddress,
+      status === "rejected",
+    );
   }
 
   if (status === "approved" || status === "paid") {
@@ -339,7 +400,8 @@ export const mockClaims: Claim[] = STATUS_PLAN.map((status, i) => {
     claim.decisionReason = "Claimed incident is not covered under the active policy terms.";
   }
   if (status === "info_requested") {
-    claim.infoRequest = "Please provide the original itemised invoice and a copy of the police reference number.";
+    claim.infoRequest =
+      "Please provide the original itemised invoice and a copy of the police reference number.";
   }
 
   return claim;
@@ -349,7 +411,7 @@ function buildVerifierReport(
   claim: Claim,
   verifierName: string,
   walletAddress: string,
-  rejected: boolean
+  rejected: boolean,
 ): VerifierReport {
   const verifiedAt = new Date(new Date(claim.submittedAt).getTime() + 86_400_000 * 3).toISOString();
   const checklist = VERIFIER_CHECKLIST_TEMPLATE.map((item, idx) => ({
@@ -380,9 +442,7 @@ export function claimsByCustomer(customerId: string): Claim[] {
 export function averageSettlementDays(claims: Claim[]): number {
   const paid = claims.filter((c) => c.status === "paid" && c.settlementDays != null);
   if (!paid.length) return 0;
-  return Math.round(
-    paid.reduce((sum, c) => sum + (c.settlementDays ?? 0), 0) / paid.length
-  );
+  return Math.round(paid.reduce((sum, c) => sum + (c.settlementDays ?? 0), 0) / paid.length);
 }
 
 export function claimAgeDays(claim: Claim): number {

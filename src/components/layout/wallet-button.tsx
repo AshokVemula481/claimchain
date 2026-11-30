@@ -54,7 +54,9 @@ export function WalletButton() {
       <DropdownMenuContent align="end" className="w-64">
         <DropdownMenuLabel>Connected wallet</DropdownMenuLabel>
         <div className="px-2 pb-2">
-          <p className="font-mono text-sm text-foreground">{truncateAddress(wallet.address, 10, 6)}</p>
+          <p className="font-mono text-sm text-foreground">
+            {truncateAddress(wallet.address, 10, 6)}
+          </p>
           <p className="mt-0.5 text-xs text-muted-foreground">
             {wallet.network} · {wallet.balanceEth.toFixed(3)} {APP_CONFIG.nativeCurrency}
           </p>

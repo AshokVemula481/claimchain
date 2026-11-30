@@ -11,9 +11,7 @@ export const APP_CONFIG = {
     "A blockchain-based insurance claim management platform for health, vehicle, life and property cover.",
   chainName: "Sepolia",
   chainId:
-    Number.isSafeInteger(configuredChainId) && configuredChainId > 0
-      ? configuredChainId
-      : 11155111,
+    Number.isSafeInteger(configuredChainId) && configuredChainId > 0 ? configuredChainId : 11155111,
   rpcUrl: envOrDefault(process.env.NEXT_PUBLIC_RPC_URL, "https://rpc.sepolia.org"),
   explorerBaseUrl: "https://sepolia.etherscan.io",
   nativeCurrency: "ETH",
@@ -21,7 +19,7 @@ export const APP_CONFIG = {
   supportEmail: "support@claimchain.io",
   contractAddress: envOrDefault(
     process.env.NEXT_PUBLIC_CONTRACT_ADDRESS,
-    "0xA17c9F3d21bE04aC7F5e12d9B7c4431a9E3fB6D2"
+    "0xA17c9F3d21bE04aC7F5e12d9B7c4431a9E3fB6D2",
   ),
   ipfsGateway: envOrDefault(process.env.NEXT_PUBLIC_IPFS_GATEWAY, "https://ipfs.io/ipfs"),
   apiUrl: envOrDefault(process.env.NEXT_PUBLIC_API_URL, "/api"),
@@ -92,7 +90,7 @@ export const DEFAULT_VERIFIER_CONFIDENCE = 85;
 
 export function fraudRiskLevel(
   score: number,
-  thresholds: { high: number; medium: number } = FRAUD_THRESHOLDS
+  thresholds: { high: number; medium: number } = FRAUD_THRESHOLDS,
 ) {
   if (score >= thresholds.high) return { tone: "danger" as const, label: "High risk" };
   if (score >= thresholds.medium) return { tone: "warning" as const, label: "Medium risk" };
@@ -106,7 +104,11 @@ export const POLICY_TYPE_CONFIG: Record<
   health: { label: "Health Insurance", short: "Health", accent: "from-rose-500 to-pink-500" },
   vehicle: { label: "Vehicle Insurance", short: "Vehicle", accent: "from-sky-500 to-indigo-500" },
   life: { label: "Life Insurance", short: "Life", accent: "from-violet-500 to-purple-500" },
-  property: { label: "Property Insurance", short: "Property", accent: "from-emerald-500 to-teal-500" },
+  property: {
+    label: "Property Insurance",
+    short: "Property",
+    accent: "from-emerald-500 to-teal-500",
+  },
 };
 
 export interface RoleMeta {

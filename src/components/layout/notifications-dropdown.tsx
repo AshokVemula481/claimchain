@@ -7,11 +7,7 @@ import type { Notification } from "@/types";
 import { notificationService } from "@/services";
 import { formatRelativeTime } from "@/lib/format";
 import { Button } from "@/components/ui/button";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -72,7 +68,13 @@ export function NotificationsDropdown() {
             <p className="font-display text-sm font-semibold">Notifications</p>
             <p className="text-xs text-muted-foreground">{unread} unread</p>
           </div>
-          <Button variant="ghost" size="sm" onClick={markAll} disabled={!unread} className="text-xs">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={markAll}
+            disabled={!unread}
+            className="text-xs"
+          >
             <CheckCheck className="h-3.5 w-3.5" />
             Mark all
           </Button>
@@ -98,16 +100,23 @@ export function NotificationsDropdown() {
                   <div
                     className={cn(
                       "flex gap-3 p-4 transition-colors hover:bg-secondary/40",
-                      !item.read && "bg-primary/[0.03]"
+                      !item.read && "bg-primary/[0.03]",
                     )}
                   >
-                    <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-full", className)}>
+                    <span
+                      className={cn(
+                        "flex h-9 w-9 shrink-0 items-center justify-center rounded-full",
+                        className,
+                      )}
+                    >
                       <Icon className="h-4 w-4" />
                     </span>
                     <div className="min-w-0 flex-1 space-y-0.5">
                       <div className="flex items-start justify-between gap-2">
                         <p className="text-sm font-medium text-foreground">{item.title}</p>
-                        {!item.read && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-primary" />}
+                        {!item.read && (
+                          <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-primary" />
+                        )}
                       </div>
                       <p className="text-xs text-muted-foreground">{item.message}</p>
                       <p className="text-[11px] text-muted-foreground/70">
@@ -121,7 +130,11 @@ export function NotificationsDropdown() {
                     {content}
                   </Link>
                 ) : (
-                  <button key={item.id} onClick={() => markRead(item.id)} className="w-full text-left">
+                  <button
+                    key={item.id}
+                    onClick={() => markRead(item.id)}
+                    className="w-full text-left"
+                  >
                     {content}
                   </button>
                 );

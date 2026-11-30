@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle2, Save, Settings2 } from "lucide-react";
+import { CheckCircle2, RotateCcw, Save, Settings2 } from "lucide-react";
 import { toast } from "sonner";
 import type { PlatformSettings } from "@/types";
 import { APP_CONFIG } from "@/lib/constants";
+import { resetDb } from "@/lib/mock";
 import { useSessionStore } from "@/store/session";
 import { useUIStore } from "@/store/ui";
 import { PageTransition } from "@/components/common/page-transition";
@@ -45,6 +46,13 @@ export default function AdminSettingsPage() {
     });
   };
 
+  const handleResetDemoData = () => {
+    resetDb();
+    toast.success("Demo data reset", {
+      description: "Seed claims, policies, payouts, notifications and audit events restored.",
+    });
+  };
+
   const handleResetSession = () => {
     disconnect();
     toast.info("Session cleared", { description: "You can reconnect with a different role." });
@@ -79,8 +87,16 @@ export default function AdminSettingsPage() {
             <NetworkField id="chain-name" label="Chain name" value={APP_CONFIG.chainName} />
             <NetworkField id="chain-id" label="Chain ID" value={String(APP_CONFIG.chainId)} />
             <NetworkField id="rpc-url" label="RPC URL" value={APP_CONFIG.rpcUrl} wide />
-            <NetworkField id="explorer" label="Explorer base URL" value={APP_CONFIG.explorerBaseUrl} />
-            <NetworkField id="native-currency" label="Native currency" value={APP_CONFIG.nativeCurrency} />
+            <NetworkField
+              id="explorer"
+              label="Explorer base URL"
+              value={APP_CONFIG.explorerBaseUrl}
+            />
+            <NetworkField
+              id="native-currency"
+              label="Native currency"
+              value={APP_CONFIG.nativeCurrency}
+            />
             <NetworkField
               id="contract-address"
               label="Claim registry contract"
@@ -95,7 +111,9 @@ export default function AdminSettingsPage() {
           <Card>
             <CardHeader>
               <CardTitle>Verification thresholds</CardTitle>
-              <CardDescription>Risk classification cut-offs used across the platform.</CardDescription>
+              <CardDescription>
+                Risk classification cut-offs used across the platform.
+              </CardDescription>
             </CardHeader>
             <CardContent className="grid gap-4 sm:grid-cols-3">
               <div className="space-y-2">
@@ -150,7 +168,7 @@ export default function AdminSettingsPage() {
               <SettingToggle
                 id="strict-docs"
                 label="Strict document verification"
-                description="Require every checklist item to pass before verification."
+                description="Require every claim document to be verified before verification."
                 checked={draft.strictDocumentVerification}
                 onChange={(v) => set("strictDocumentVerification", v)}
               />
@@ -168,12 +186,16 @@ export default function AdminSettingsPage() {
 
       <Card className="border-destructive/25">
         <CardHeader>
-          <CardTitle className="text-destructive">Demo session</CardTitle>
+          <CardTitle className="text-destructive">Demo data &amp; session</CardTitle>
           <CardDescription>
-            Clears your local session and demo wallet so you can connect with a different role.
+            Restore seeded demo records, or clear your local session and demo wallet.
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="flex flex-wrap gap-3">
+          <Button variant="outline" onClick={handleResetDemoData}>
+            <RotateCcw />
+            Reset demo data
+          </Button>
           <Button variant="outline" onClick={handleResetSession}>
             <CheckCircle2 />
             Clear local session

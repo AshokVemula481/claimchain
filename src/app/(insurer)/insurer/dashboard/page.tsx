@@ -8,7 +8,12 @@ import { formatCurrency, formatRelativeTime } from "@/lib/format";
 import { PageTransition, StaggerContainer, StaggerItem } from "@/components/common/page-transition";
 import { PageHeader } from "@/components/common/page-header";
 import { StatCard } from "@/components/common/stat-card";
-import { StatGridSkeleton, ChartSkeleton, TableSkeleton, ListSkeleton } from "@/components/common/skeletons";
+import {
+  StatGridSkeleton,
+  ChartSkeleton,
+  TableSkeleton,
+  ListSkeleton,
+} from "@/components/common/skeletons";
 import { EmptyState } from "@/components/common/empty-state";
 import { ErrorState } from "@/components/common/error-state";
 import { ClaimTable } from "@/components/claims/claim-table";
@@ -106,7 +111,9 @@ export default function InsurerDashboardPage() {
         <Card className="lg:col-span-2">
           <CardHeader>
             <CardTitle>Claims vs. settlements</CardTitle>
-            <CardDescription>Monthly claimed value against value actually paid out.</CardDescription>
+            <CardDescription>
+              Monthly claimed value against value actually paid out.
+            </CardDescription>
           </CardHeader>
           <CardContent>
             {volume.loading ? (
@@ -211,7 +218,10 @@ function RecentPayouts() {
         ) : payouts.data && payouts.data.length > 0 ? (
           <ul className="space-y-1">
             {payouts.data.slice(0, 6).map((payout) => (
-              <li key={payout.id} className="flex items-center gap-3 rounded-xl p-3 hover:bg-secondary/50">
+              <li
+                key={payout.id}
+                className="flex items-center gap-3 rounded-xl p-3 hover:bg-secondary/50"
+              >
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-secondary font-mono text-[10px] font-semibold text-muted-foreground">
                   {payout.currency}
                 </span>

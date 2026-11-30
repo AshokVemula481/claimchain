@@ -209,7 +209,9 @@ export function ClaimDetailsView({
               {claim.verifierReport ? (
                 <div className="space-y-4">
                   <div className="flex items-center justify-between text-sm">
-                    <span className="text-muted-foreground">{claim.verifierReport.verifierName}</span>
+                    <span className="text-muted-foreground">
+                      {claim.verifierReport.verifierName}
+                    </span>
                     <Badge
                       variant={
                         claim.verifierReport.recommendation === "approve"
@@ -235,7 +237,9 @@ export function ClaimDetailsView({
                         <span
                           className={cn(
                             "flex h-4 w-4 items-center justify-center rounded-full",
-                            item.passed ? "bg-success/15 text-success" : "bg-destructive/15 text-destructive"
+                            item.passed
+                              ? "bg-success/15 text-success"
+                              : "bg-destructive/15 text-destructive",
                           )}
                         >
                           {item.passed ? "✓" : "✕"}
@@ -247,7 +251,8 @@ export function ClaimDetailsView({
                 </div>
               ) : (
                 <p className="text-sm text-muted-foreground">
-                  Verification is {claim.status === "submitted" ? "awaiting assignment" : "in progress"}.
+                  Verification is{" "}
+                  {claim.status === "submitted" ? "awaiting assignment" : "in progress"}.
                 </p>
               )}
             </CardContent>
@@ -260,7 +265,7 @@ export function ClaimDetailsView({
                   ? "border-destructive/30"
                   : claim.status === "info_requested"
                     ? "border-warning/30"
-                    : "border-success/30"
+                    : "border-success/30",
               )}
             >
               <CardHeader>

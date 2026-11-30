@@ -17,7 +17,7 @@ import { claimService } from "@/services";
 import { APP_CONFIG, VERIFIER_CHECKLIST_TEMPLATE } from "@/lib/constants";
 import { useSessionStore } from "@/store/session";
 import { useUIStore } from "@/store/ui";
-import { formatEth } from "@/lib/format";
+import { formatEth, truncateHash } from "@/lib/format";
 import { SignTransactionModal } from "@/components/claims/sign-transaction-modal";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -48,8 +48,12 @@ export function VerificationPanel({
 }) {
   const { user, wallet } = useSessionStore();
   const defaultConfidence = useUIStore((state) => state.settings.defaultVerifierConfidence);
-  const [passed, setPassed] = useState<Record<string, boolean>>(
-    () => Object.fromEntries(VERIFIER_CHECKLIST_TEMPLATE.map((item) => [item.id, true]))
+  const strictDocuments = useUIStore((state) => state.settings.strictDocumentVerification);
+  const [passed, setPassed] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(VERIFIER_CHECKLIST_TEMPLATE.map((item) => [item.id, true])),
+  );
+  const [verifiedDocs, setVerifiedDocs] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(claim.documents.map((doc) => [doc.id, doc.verifiedOnChain])),
   );
   const [recommendation, setRecommendation] = useState<Recommendation>("approve");
   const [comments, setComments] = useState("");
@@ -63,12 +67,25 @@ export function VerificationPanel({
         label: item.label,
         passed: passed[item.id] ?? false,
       })),
-    [passed]
+    [passed],
   );
 
   const passedCount = checklist.filter((item) => item.passed).length;
+  const verifiedDocCount = claim.documents.filter((doc) => verifiedDocs[doc.id]).length;
+
+  const handleDocumentToggle = (documentId: string, checked: boolean) => {
+    setVerifiedDocs((prev) => ({ ...prev, [documentId]: checked }));
+    void claimService.markDocumentVerified(claim.id, documentId, checked).catch(() => {
+      setVerifiedDocs((prev) => ({ ...prev, [documentId]: !checked }));
+      toast.error("Could not update document verification");
+    });
+  };
 
   const handleSubmit = () => {
+    if (strictDocuments && verifiedDocCount !== claim.documents.length) {
+      toast.error("Mark every document as verified before submitting");
+      return;
+    }
     if (recommendation !== "approve" && comments.trim().length < 5) {
       toast.error("Add a short explanation for your recommendation");
       return;
@@ -82,15 +99,19 @@ export function VerificationPanel({
 
   const handleCommitted = async (txHash: string) => {
     if (!user) throw new Error("No active session");
-    const updated = await claimService.verify(claim.id, {
-      checklist,
-      recommendation,
-      comments: comments.trim(),
-      confidence,
-      verifierId: user.id,
-      verifierName: user.name,
-      verifierWallet: wallet?.address ?? user.walletAddress,
-    }, txHash);
+    const updated = await claimService.verify(
+      claim.id,
+      {
+        checklist,
+        recommendation,
+        comments: comments.trim(),
+        confidence,
+        verifierId: user.id,
+        verifierName: user.name,
+        verifierWallet: wallet?.address ?? user.walletAddress,
+      },
+      txHash,
+    );
     onVerified(updated);
     toast.success("Verification anchored on-chain", {
       description:
@@ -118,7 +139,7 @@ export function VerificationPanel({
             <span
               className={cn(
                 "text-xs font-medium",
-                passedCount === checklist.length ? "text-success" : "text-muted-foreground"
+                passedCount === checklist.length ? "text-success" : "text-muted-foreground",
               )}
             >
               {passedCount}/{checklist.length} passed
@@ -140,7 +161,9 @@ export function VerificationPanel({
                     <span
                       className={cn(
                         "flex h-5 w-5 items-center justify-center rounded-full",
-                        isPassed ? "bg-success/15 text-success" : "bg-destructive/15 text-destructive"
+                        isPassed
+                          ? "bg-success/15 text-success"
+                          : "bg-destructive/15 text-destructive",
                       )}
                     >
                       {isPassed ? (
@@ -155,6 +178,42 @@ export function VerificationPanel({
             })}
           </ul>
         </div>
+
+        {strictDocuments && (
+          <div>
+            <div className="mb-3 flex items-center justify-between">
+              <Label className="text-sm">Document verification</Label>
+              <span
+                className={cn(
+                  "text-xs font-medium",
+                  verifiedDocCount === claim.documents.length
+                    ? "text-success"
+                    : "text-muted-foreground",
+                )}
+              >
+                {verifiedDocCount}/{claim.documents.length} verified
+              </span>
+            </div>
+            <ul className="space-y-1">
+              {claim.documents.map((doc) => (
+                <li key={doc.id}>
+                  <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-transparent px-3 py-2.5 transition-colors hover:border-border hover:bg-secondary/40">
+                    <Checkbox
+                      checked={verifiedDocs[doc.id] ?? false}
+                      onCheckedChange={(value) => handleDocumentToggle(doc.id, value === true)}
+                    />
+                    <span className="min-w-0 flex-1 truncate text-sm text-foreground">
+                      {doc.name}
+                    </span>
+                    <span className="font-mono text-[11px] text-muted-foreground">
+                      {truncateHash(doc.ipfsHash, 8, 6)}
+                    </span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         <div>
           <Label className="text-sm">Recommendation</Label>
@@ -171,7 +230,7 @@ export function VerificationPanel({
                     "flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-medium transition-all",
                     active
                       ? "border-primary bg-primary/5 text-foreground"
-                      : "border-border text-muted-foreground hover:border-primary/40 hover:text-foreground"
+                      : "border-border text-muted-foreground hover:border-primary/40 hover:text-foreground",
                   )}
                 >
                   <option.icon className="h-4 w-4" />
@@ -217,8 +276,10 @@ export function VerificationPanel({
         <div className="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
           <p className="flex items-center gap-2 text-xs text-muted-foreground">
             <ShieldCheck className="h-4 w-4 text-success" />
-            Signed by {wallet?.address ? `${wallet.address.slice(0, 8)}…` : "your verifier wallet"} ·{" "}
-            {formatEth(0.0004)}
+            Signed by {wallet?.address
+              ? `${wallet.address.slice(0, 8)}…`
+              : "your verifier wallet"}{" "}
+            · {formatEth(0.0004)}
           </p>
           <Button variant="gradient" onClick={handleSubmit}>
             {signOpen ? <Loader2 className="animate-spin" /> : <ShieldCheck />}

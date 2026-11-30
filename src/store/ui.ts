@@ -56,6 +56,6 @@ export const useUIStore = create<UIState>()(
           settings: { ...DEFAULT_SETTINGS, ...(stored?.settings ?? {}) },
         };
       },
-    }
-  )
+    },
+  ),
 );

@@ -8,13 +8,7 @@ import { useSessionStore } from "@/store/session";
 import { useUIStore } from "@/store/ui";
 import { Logo } from "@/components/layout/logo";
 import { Button } from "@/components/ui/button";
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 
 export function MobileNav() {
@@ -48,7 +42,7 @@ export function MobileNav() {
                   "flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition-colors",
                   active
                     ? "border border-primary/25 bg-primary/10 text-foreground"
-                    : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground"
+                    : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground",
                 )}
                 aria-current={active ? "page" : undefined}
               >

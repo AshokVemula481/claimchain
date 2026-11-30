@@ -31,19 +31,14 @@ export function ChartTooltip({
     <div
       className={cn(
         "rounded-xl border border-border bg-popover/95 px-3 py-2 text-xs shadow-soft backdrop-blur-xl",
-        className
+        className,
       )}
     >
-      {label !== undefined && (
-        <p className="mb-1.5 font-medium text-foreground">{String(label)}</p>
-      )}
+      {label !== undefined && <p className="mb-1.5 font-medium text-foreground">{String(label)}</p>}
       <div className="space-y-1">
         {payload.map((entry, index) => (
           <div key={index} className="flex items-center gap-2">
-            <span
-              className="h-2.5 w-2.5 rounded-full"
-              style={{ backgroundColor: entry.color }}
-            />
+            <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: entry.color }} />
             <span className="text-muted-foreground">{String(entry.name)}</span>
             <span className="ml-auto font-medium text-foreground">
               {formatter

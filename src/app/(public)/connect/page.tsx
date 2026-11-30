@@ -42,7 +42,9 @@ export default function ConnectPage() {
               </li>
             ))}
           </ul>
-          <p className="text-xs text-white/60">{APP_CONFIG.chainName} · Chain ID {APP_CONFIG.chainId}</p>
+          <p className="text-xs text-white/60">
+            {APP_CONFIG.chainName} · Chain ID {APP_CONFIG.chainId}
+          </p>
         </div>
 
         <div className="p-8">

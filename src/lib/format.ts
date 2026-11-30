@@ -1,7 +1,7 @@
 export function formatCurrency(
   amount: number,
   currency = "USD",
-  options: { compact?: boolean; decimals?: number } = {}
+  options: { compact?: boolean; decimals?: number } = {},
 ): string {
   const { compact = false, decimals } = options;
   return new Intl.NumberFormat("en-US", {
@@ -24,7 +24,10 @@ export function formatPercent(value: number, decimals = 0): string {
   return `${value.toFixed(decimals)}%`;
 }
 
-export function formatDate(input: string | Date, style: "long" | "medium" | "short" = "medium"): string {
+export function formatDate(
+  input: string | Date,
+  style: "long" | "medium" | "short" = "medium",
+): string {
   const date = typeof input === "string" ? new Date(input) : input;
   if (Number.isNaN(date.getTime())) return "—";
   const presets: Record<string, Intl.DateTimeFormatOptions> = {

@@ -1,12 +1,5 @@
 import Link from "next/link";
-import {
-  HeartPulse,
-  Car,
-  Umbrella,
-  Home,
-  ArrowUpRight,
-  ShieldCheck,
-} from "lucide-react";
+import { HeartPulse, Car, Umbrella, Home, ArrowUpRight, ShieldCheck } from "lucide-react";
 import type { Policy, PolicyType } from "@/types";
 import { POLICY_TYPE_CONFIG } from "@/lib/constants";
 import { formatCurrency, formatDate, truncateHash } from "@/lib/format";
@@ -40,18 +33,23 @@ export function PolicyCard({ policy, className }: { policy: Policy; className?: 
     <article
       className={cn(
         "group relative overflow-hidden rounded-2xl border border-border bg-card p-5 shadow-soft transition-all duration-300 hover:-translate-y-1 hover:border-primary/30 hover:shadow-lift",
-        className
+        className,
       )}
     >
       <div
         className={cn(
           "pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full bg-gradient-to-br opacity-20 blur-2xl transition-opacity group-hover:opacity-40",
-          meta.accent
+          meta.accent,
         )}
       />
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-3">
-          <span className={cn("flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br text-white", meta.accent)}>
+          <span
+            className={cn(
+              "flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br text-white",
+              meta.accent,
+            )}
+          >
             <Icon className="h-5 w-5" />
           </span>
           <div>

@@ -17,7 +17,7 @@ export interface AsyncState<T> {
  */
 export function useAsync<T>(
   factory: () => Promise<T>,
-  deps: React.DependencyList = []
+  deps: React.DependencyList = [],
 ): AsyncState<T> {
   const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(true);

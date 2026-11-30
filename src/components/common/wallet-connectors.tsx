@@ -104,13 +104,13 @@ export function WalletConnectors({
             onClick={() => handleConnect(provider.id)}
             className={cn(
               "group flex w-full items-center gap-4 rounded-xl border border-border bg-card p-3.5 text-left transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-lift disabled:opacity-60",
-              pending === provider.id && "border-primary/50"
+              pending === provider.id && "border-primary/50",
             )}
           >
             <span
               className={cn(
                 "flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br text-xl",
-                provider.accent
+                provider.accent,
               )}
             >
               {provider.glyph}

@@ -8,7 +8,11 @@ export function FraudScoreGauge({ score, size = 180 }: { score: number; size?: n
   const { fraudHighThreshold, fraudMediumThreshold } = useUIStore((state) => state.settings);
   const risk = fraudRiskLevel(score, { high: fraudHighThreshold, medium: fraudMediumThreshold });
   const color =
-    risk.tone === "danger" ? "var(--destructive)" : risk.tone === "warning" ? "var(--warning)" : "var(--success)";
+    risk.tone === "danger"
+      ? "var(--destructive)"
+      : risk.tone === "warning"
+        ? "var(--warning)"
+        : "var(--success)";
   const clamped = Math.min(100, Math.max(0, score));
   const data = [{ name: "risk", value: clamped, fill: color }];
 

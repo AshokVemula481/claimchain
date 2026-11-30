@@ -183,6 +183,7 @@ export interface Notification {
   read: boolean;
   createdAt: string;
   href?: string;
+  customerId?: string;
 }
 
 export interface ClaimDraft {

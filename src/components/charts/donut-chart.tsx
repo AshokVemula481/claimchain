@@ -40,9 +40,7 @@ export function DonutChart({
               <Cell key={entry.name} fill={entry.color} />
             ))}
           </Pie>
-          <Tooltip
-            content={<ChartTooltip currency="" formatter={(value) => String(value)} />}
-          />
+          <Tooltip content={<ChartTooltip currency="" formatter={(value) => String(value)} />} />
         </PieChart>
       </ResponsiveContainer>
       <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">

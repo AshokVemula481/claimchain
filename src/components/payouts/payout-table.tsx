@@ -164,7 +164,9 @@ export function PayoutTable({
                     </TableCell>
                     <TableCell className="hidden lg:table-cell">
                       <span className="text-sm text-muted-foreground">
-                        {payout.paidAt ? formatDateTime(payout.paidAt) : formatDate(payout.createdAt)}
+                        {payout.paidAt
+                          ? formatDateTime(payout.paidAt)
+                          : formatDate(payout.createdAt)}
                       </span>
                     </TableCell>
                     <TableCell>

@@ -33,7 +33,10 @@ export function TableSkeleton({ rows = 6, cols = 5 }: { rows?: number; cols?: nu
         ))}
       </div>
       {Array.from({ length: rows }).map((_, r) => (
-        <div key={r} className="flex items-center gap-4 border-b border-border/60 p-4 last:border-0">
+        <div
+          key={r}
+          className="flex items-center gap-4 border-b border-border/60 p-4 last:border-0"
+        >
           {Array.from({ length: cols }).map((_, c) => (
             <Skeleton key={c} className="h-4 flex-1" />
           ))}
@@ -50,7 +53,11 @@ export function ChartSkeleton({ className }: { className?: string }) {
       <Skeleton className="mt-2 h-3 w-48" />
       <div className="mt-6 flex h-56 items-end gap-3">
         {Array.from({ length: 8 }).map((_, i) => (
-          <Skeleton key={i} className="flex-1 rounded-t-lg" style={{ height: `${30 + ((i * 37) % 70)}%` }} />
+          <Skeleton
+            key={i}
+            className="flex-1 rounded-t-lg"
+            style={{ height: `${30 + ((i * 37) % 70)}%` }}
+          />
         ))}
       </div>
     </div>
@@ -100,7 +107,10 @@ export function ListSkeleton({ rows = 5 }: { rows?: number }) {
   return (
     <div className="space-y-3">
       {Array.from({ length: rows }).map((_, i) => (
-        <div key={i} className="flex items-center gap-3 rounded-xl border border-border bg-card p-4">
+        <div
+          key={i}
+          className="flex items-center gap-3 rounded-xl border border-border bg-card p-4"
+        >
           <Skeleton className="h-10 w-10 rounded-full" />
           <div className="flex-1 space-y-2">
             <Skeleton className="h-4 w-1/3" />

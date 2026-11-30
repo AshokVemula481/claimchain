@@ -54,6 +54,10 @@ const schema = z.object({
 
 type FormValues = z.infer<typeof schema>;
 
+const MAX_DOCUMENT_SIZE = 10 * 1024 * 1024;
+const ALLOWED_EXTENSIONS = ["pdf", "jpg", "jpeg", "png"];
+const ALLOWED_MIME_TYPES = new Set(["application/pdf", "image/jpeg", "image/png", "image/jpg"]);
+
 const STEPS = [
   { title: "Select policy", description: "Which cover does this claim relate to?" },
   { title: "Incident details", description: "Tell us what happened." },
@@ -71,6 +75,20 @@ function inferDocType(file: File): DocumentType {
   if (name.includes("estimate") || name.includes("quote")) return "estimate";
   if (name.includes("id") || name.includes("passport")) return "identity";
   return "other";
+}
+
+function fileValidationError(file: File): string | null {
+  const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
+  if (!ALLOWED_EXTENSIONS.includes(extension)) {
+    return `${file.name} must be a PDF, JPG or PNG file.`;
+  }
+  if (file.type && !ALLOWED_MIME_TYPES.has(file.type)) {
+    return `${file.name} has an unsupported file type.`;
+  }
+  if (file.size > MAX_DOCUMENT_SIZE) {
+    return `${file.name} exceeds the 10MB limit.`;
+  }
+  return null;
 }
 
 export function ClaimWizard({ policies }: { policies: Policy[] }) {
@@ -110,7 +128,19 @@ export function ClaimWizard({ policies }: { policies: Policy[] }) {
 
   const addFiles = (files: FileList | null) => {
     if (!files) return;
-    const next: Document[] = Array.from(files).map((file) => ({
+    const accepted: File[] = [];
+    const errors: string[] = [];
+    Array.from(files).forEach((file) => {
+      const error = fileValidationError(file);
+      if (error) errors.push(error);
+      else accepted.push(file);
+    });
+    if (errors.length > 0) {
+      toast.error("Some files were not added", { description: errors.join(" ") });
+    }
+    if (accepted.length === 0) return;
+
+    const next: Document[] = accepted.map((file) => ({
       id: `doc_${file.name}_${file.size}_${Math.random().toString(36).slice(2, 8)}`,
       name: file.name,
       type: inferDocType(file),
@@ -149,7 +179,7 @@ export function ClaimWizard({ policies }: { policies: Policy[] }) {
         insurerId: selectedPolicy.insurerId,
         insurerName: selectedPolicy.insurerName,
       },
-      txHash
+      txHash,
     );
     toast.success("Claim submitted", {
       description: `${claim.claimNumber} is now being processed.`,
@@ -194,11 +224,18 @@ export function ClaimWizard({ policies }: { policies: Policy[] }) {
                                   onClick={() => field.onChange(policy.id)}
                                   className={cn(
                                     "flex items-start gap-3 rounded-xl border p-4 text-left transition-all hover:border-primary/40",
-                                    active ? "border-primary bg-primary/5 shadow-lift" : "border-border"
+                                    active
+                                      ? "border-primary bg-primary/5 shadow-lift"
+                                      : "border-border",
                                   )}
                                   aria-pressed={active}
                                 >
-                                  <span className={cn("flex h-10 w-10 items-center justify-center rounded-lg bg-gradient-to-br text-white", meta.accent)}>
+                                  <span
+                                    className={cn(
+                                      "flex h-10 w-10 items-center justify-center rounded-lg bg-gradient-to-br text-white",
+                                      meta.accent,
+                                    )}
+                                  >
                                     <Icon className="h-5 w-5" />
                                   </span>
                                   <span className="min-w-0 flex-1">
@@ -212,7 +249,10 @@ export function ClaimWizard({ policies }: { policies: Policy[] }) {
                                       {policy.policyNumber}
                                     </span>
                                     <span className="mt-1 block text-xs text-muted-foreground">
-                                      Cover {formatCurrency(policy.coverageAmount, policy.currency, { compact: true })}
+                                      Cover{" "}
+                                      {formatCurrency(policy.coverageAmount, policy.currency, {
+                                        compact: true,
+                                      })}
                                     </span>
                                   </span>
                                 </button>
@@ -240,7 +280,11 @@ export function ClaimWizard({ policies }: { policies: Policy[] }) {
                         <FormItem>
                           <FormLabel>Date of incident</FormLabel>
                           <FormControl>
-                            <Input type="date" max={new Date().toISOString().slice(0, 10)} {...field} />
+                            <Input
+                              type="date"
+                              max={new Date().toISOString().slice(0, 10)}
+                              {...field}
+                            />
                           </FormControl>
                           <FormMessage />
                         </FormItem>
@@ -257,8 +301,8 @@ export function ClaimWizard({ policies }: { policies: Policy[] }) {
                           </FormControl>
                           {selectedPolicy && (
                             <p className="text-xs text-muted-foreground">
-                              Policy cover {formatCurrency(selectedPolicy.coverageAmount)} · deductible{" "}
-                              {formatCurrency(selectedPolicy.deductible)}
+                              Policy cover {formatCurrency(selectedPolicy.coverageAmount)} ·
+                              deductible {formatCurrency(selectedPolicy.deductible)}
                             </p>
                           )}
                           <FormMessage />
@@ -272,7 +316,10 @@ export function ClaimWizard({ policies }: { policies: Policy[] }) {
                         <FormItem className="sm:col-span-2">
                           <FormLabel>Location</FormLabel>
                           <FormControl>
-                            <Input placeholder="e.g. St. Martin's General Hospital, London" {...field} />
+                            <Input
+                              placeholder="e.g. St. Martin's General Hospital, London"
+                              {...field}
+                            />
                           </FormControl>
                           <FormMessage />
                         </FormItem>
@@ -324,7 +371,9 @@ export function ClaimWizard({ policies }: { policies: Policy[] }) {
                       }}
                       className={cn(
                         "flex cursor-pointer flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed p-10 text-center transition-colors",
-                        dragging ? "border-primary bg-primary/5" : "border-border hover:border-primary/40"
+                        dragging
+                          ? "border-primary bg-primary/5"
+                          : "border-border hover:border-primary/40",
                       )}
                       aria-label="Upload documents"
                     >
@@ -360,7 +409,9 @@ export function ClaimWizard({ policies }: { policies: Policy[] }) {
                               <FileText className="h-4 w-4" />
                             </span>
                             <div className="min-w-0 flex-1">
-                              <p className="truncate text-sm font-medium text-foreground">{doc.name}</p>
+                              <p className="truncate text-sm font-medium text-foreground">
+                                {doc.name}
+                              </p>
                               <p className="font-mono text-[11px] text-muted-foreground">
                                 {formatBytes(doc.size)} · {truncateHash(doc.ipfsHash, 8, 6)}
                               </p>
@@ -394,9 +445,18 @@ export function ClaimWizard({ policies }: { policies: Policy[] }) {
                       <CardTitle>Review your claim</CardTitle>
                     </CardHeader>
                     <CardContent className="space-y-4">
-                      <ReviewRow label="Policy" value={`${selectedPolicy.policyNumber} · ${POLICY_TYPE_CONFIG[selectedPolicy.type].short}`} />
-                      <ReviewRow label="Claimed amount" value={formatCurrency(Number(values.amount), selectedPolicy.currency)} />
-                      <ReviewRow label="Incident date" value={formatDate(values.incidentDate, "long")} />
+                      <ReviewRow
+                        label="Policy"
+                        value={`${selectedPolicy.policyNumber} · ${POLICY_TYPE_CONFIG[selectedPolicy.type].short}`}
+                      />
+                      <ReviewRow
+                        label="Claimed amount"
+                        value={formatCurrency(Number(values.amount), selectedPolicy.currency)}
+                      />
+                      <ReviewRow
+                        label="Incident date"
+                        value={formatDate(values.incidentDate, "long")}
+                      />
                       <ReviewRow label="Location" value={values.location} />
                       <ReviewRow label="Description" value={values.description} />
                       <ReviewRow label="Documents" value={`${documents.length} file(s) attached`} />
@@ -473,13 +533,18 @@ function Stepper({ step }: { step: number }) {
                   "flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 text-xs font-semibold transition-colors",
                   index < step && "border-success bg-success text-white",
                   index === step && "border-primary bg-primary text-white",
-                  index > step && "border-border text-muted-foreground"
+                  index > step && "border-border text-muted-foreground",
                 )}
               >
                 {index < step ? <CheckCircle2 className="h-4 w-4" /> : index + 1}
               </span>
               <span className="hidden sm:block">
-                <span className={cn("block text-xs font-semibold", index === step ? "text-foreground" : "text-muted-foreground")}>
+                <span
+                  className={cn(
+                    "block text-xs font-semibold",
+                    index === step ? "text-foreground" : "text-muted-foreground",
+                  )}
+                >
                   {item.title}
                 </span>
                 <span className="hidden text-[11px] text-muted-foreground lg:block">
@@ -488,7 +553,9 @@ function Stepper({ step }: { step: number }) {
               </span>
             </div>
             {index < STEPS.length - 1 && (
-              <span className={cn("mx-2 h-px flex-1", index < step ? "bg-success/50" : "bg-border")} />
+              <span
+                className={cn("mx-2 h-px flex-1", index < step ? "bg-success/50" : "bg-border")}
+              />
             )}
           </div>
         ))}

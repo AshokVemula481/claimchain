@@ -13,8 +13,7 @@ const buttonVariants = cva(
         gradient:
           "gradient-primary text-white shadow-[0_14px_40px_-14px] shadow-primary/70 hover:brightness-110 hover:shadow-[0_18px_50px_-14px] hover:shadow-primary/80",
         secondary: "bg-secondary text-secondary-foreground hover:bg-secondary/70",
-        outline:
-          "border border-border bg-transparent hover:bg-secondary/60 hover:text-foreground",
+        outline: "border border-border bg-transparent hover:bg-secondary/60 hover:text-foreground",
         ghost: "hover:bg-secondary/60 hover:text-foreground",
         destructive:
           "bg-destructive text-destructive-foreground shadow-[0_10px_30px_-12px] shadow-destructive/60 hover:brightness-110",
@@ -34,12 +33,11 @@ const buttonVariants = cva(
       variant: "default",
       size: "default",
     },
-  }
+  },
 );
 
 export interface ButtonProps
-  extends React.ButtonHTMLAttributes<HTMLButtonElement>,
-    VariantProps<typeof buttonVariants> {
+  extends React.ButtonHTMLAttributes<HTMLButtonElement>, VariantProps<typeof buttonVariants> {
   asChild?: boolean;
 }
 
@@ -49,7 +47,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     return (
       <Comp className={cn(buttonVariants({ variant, size, className }))} ref={ref} {...props} />
     );
-  }
+  },
 );
 Button.displayName = "Button";
 

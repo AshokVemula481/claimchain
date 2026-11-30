@@ -1,5 +1,5 @@
 import type { Role, User } from "@/types";
-import { db } from "@/lib/mock";
+import { db, persistDb } from "@/lib/mock";
 import { ServiceError, respond } from "./base";
 
 export interface UserFilters {
@@ -57,6 +57,7 @@ export const userService = {
       const user = db.users.find((u) => u.id === id);
       if (!user) throw new ServiceError(`User ${id} not found`, "NOT_FOUND");
       user.role = role;
+      persistDb();
       return user;
     });
   },
@@ -66,6 +67,7 @@ export const userService = {
       const user = db.users.find((u) => u.id === id);
       if (!user) throw new ServiceError(`User ${id} not found`, "NOT_FOUND");
       user.status = status;
+      persistDb();
       return user;
     });
   },

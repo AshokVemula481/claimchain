@@ -20,7 +20,9 @@ export default function AdminUsersPage() {
     try {
       const updated = await userService.updateRole(user.id, role);
       usersAsync.setData((usersAsync.data ?? []).map((u) => (u.id === user.id ? updated : u)));
-      toast.success("Role updated", { description: `${user.name} is now a ${ROLE_CONFIG[role].label}.` });
+      toast.success("Role updated", {
+        description: `${user.name} is now a ${ROLE_CONFIG[role].label}.`,
+      });
       void stats.refetch();
     } catch (error) {
       toast.error("Could not update role", {

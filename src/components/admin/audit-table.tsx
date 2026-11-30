@@ -120,7 +120,11 @@ export function AuditTable({
             </TableHeader>
             <TableBody>
               {filtered.map((event) => (
-                <TableRow key={event.id}>
+                <TableRow
+                  key={event.id}
+                  data-claim-id={event.claimId}
+                  data-event-name={event.eventName}
+                >
                   <TableCell>
                     <Badge variant="outline" className="font-mono text-[11px]">
                       {event.eventName}

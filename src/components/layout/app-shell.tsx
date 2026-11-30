@@ -30,7 +30,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (isRoleRoute && role !== requiredRole) {
       router.replace(ROLE_CONFIG[role].home);
     }
-  }, [hasHydrated, user, wallet, role, requiredRole, isRoleRoute, isConnecting, loadUserForRole, router]);
+  }, [
+    hasHydrated,
+    user,
+    wallet,
+    role,
+    requiredRole,
+    isRoleRoute,
+    isConnecting,
+    loadUserForRole,
+    router,
+  ]);
 
   if (!hasHydrated) {
     return (
@@ -43,7 +53,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (!user) {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-background">
-        <Loader2 className="h-6 w-6 animate-spin text-primary" aria-label="Redirecting to connect" />
+        <Loader2
+          className="h-6 w-6 animate-spin text-primary"
+          aria-label="Redirecting to connect"
+        />
       </div>
     );
   }
@@ -51,7 +64,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (isRoleRoute && role !== requiredRole) {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-background">
-        <Loader2 className="h-6 w-6 animate-spin text-primary" aria-label="Redirecting to your dashboard" />
+        <Loader2
+          className="h-6 w-6 animate-spin text-primary"
+          aria-label="Redirecting to your dashboard"
+        />
       </div>
     );
   }

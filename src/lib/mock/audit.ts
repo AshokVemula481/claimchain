@@ -104,5 +104,5 @@ const roleEvents: AuditEvent[] = [
 ];
 
 export const mockAuditEvents: AuditEvent[] = [...claimEvents, ...roleEvents].sort(
-  (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+  (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime(),
 );

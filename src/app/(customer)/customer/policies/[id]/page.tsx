@@ -97,7 +97,12 @@ export default function PolicyDetailsPage() {
         <div className="space-y-6 lg:col-span-2">
           <Card>
             <CardHeader className="flex-row items-center gap-3 space-y-0">
-              <span className={cn("flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br text-white", meta.accent)}>
+              <span
+                className={cn(
+                  "flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br text-white",
+                  meta.accent,
+                )}
+              >
                 <Icon className="h-5 w-5" />
               </span>
               <div className="flex-1">
@@ -109,7 +114,10 @@ export default function PolicyDetailsPage() {
             <CardContent>
               <dl className="grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-2">
                 {detailRows.map((row) => (
-                  <div key={row.label} className="flex items-center justify-between gap-4 border-b border-border pb-3 last:border-0">
+                  <div
+                    key={row.label}
+                    className="flex items-center justify-between gap-4 border-b border-border pb-3 last:border-0"
+                  >
                     <dt className="text-sm text-muted-foreground">{row.label}</dt>
                     <dd className="text-sm font-medium text-foreground">{row.value}</dd>
                   </div>
@@ -176,14 +184,18 @@ export default function PolicyDetailsPage() {
               <div>
                 <p className="text-xs text-muted-foreground">Policy hash</p>
                 <div className="mt-1 flex items-center gap-1">
-                  <span className="font-mono text-xs text-foreground">{truncateHash(data.hash, 14, 10)}</span>
+                  <span className="font-mono text-xs text-foreground">
+                    {truncateHash(data.hash, 14, 10)}
+                  </span>
                   <CopyButton value={data.hash} label="Copy policy hash" />
                 </div>
               </div>
               <div>
                 <p className="text-xs text-muted-foreground">Issue transaction</p>
                 <div className="mt-1 flex items-center gap-1">
-                  <span className="font-mono text-xs text-foreground">{truncateHash(data.txHash, 14, 10)}</span>
+                  <span className="font-mono text-xs text-foreground">
+                    {truncateHash(data.txHash, 14, 10)}
+                  </span>
                   <CopyButton value={data.txHash} label="Copy transaction hash" />
                   <Link
                     href={walletService.explorerUrl(data.txHash)}
@@ -218,7 +230,9 @@ export default function PolicyDetailsPage() {
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-muted-foreground">Next renewal</span>
-                <span className="font-medium text-foreground">{formatDate(data.endDate, "medium")}</span>
+                <span className="font-medium text-foreground">
+                  {formatDate(data.endDate, "medium")}
+                </span>
               </div>
             </CardContent>
           </Card>
