@@ -25,8 +25,8 @@ npm run compile
 | `npm run coverage` | Run tests with `solidity-coverage` (line and branch metrics). |
 | `npm run gas` | Run tests with the gas reporter enabled. |
 | `npm run node` | Start a local JSON-RPC chain on `http://127.0.0.1:8545`. |
-| `npm run deploy:local` | Deploy `RoleManager` to the `local` chain. |
-| `npm run deploy:hardhat` | Deploy to the ephemeral in-process Hardhat chain. |
+| `npm run deploy:local` | Deploy `RoleManager` and `PolicyRegistry` to the `local` chain. |
+| `npm run deploy:hardhat` | Deploy both contracts to the ephemeral in-process Hardhat chain. |
 | `npm run clean` | Remove artifacts, cache and generated types. |
 | `npm run typecheck` | Type-check the contract package only. |
 
@@ -46,6 +46,42 @@ contracts/
   hardhat.config.ts
   .env.example
 ```
+
+## Contract overview
+
+| Contract | Roles / access | Functions | Events |
+| --- | --- | --- | --- |
+| `RoleManager` | `DEFAULT_ADMIN_ROLE`, `INSURER_ROLE`, `VERIFIER_ROLE`; admin grants/revokes, members renounce | `isAdmin`, `isInsurer`, `isVerifier` | OpenZeppelin `RoleGranted`, `RoleRevoked` |
+| `PolicyRegistry` | `INSURER_ROLE` issues; issuing insurer or admin changes status; admin sets claim registry; only claim registry consumes coverage | `issuePolicy`, `suspendPolicy`, `reactivatePolicy`, `cancelPolicy`, `markExpired`, `isActive`, `remainingCoverage`, `setClaimRegistry`, `consumeCoverage`, `getPolicy`, `policyCount`, `policiesOfHolder` | `PolicyIssued`, `PolicyStatusChanged`, `CoverageConsumed`, `ClaimRegistrySet` |
+
+`PolicyRegistry` stores amounts as unit-agnostic `uint256` values in the
+smallest unit of the future payout asset; Section D decides that asset. Policy
+ids are sequential from `1`, and holder pagination is capped at
+`MAX_PAGE_SIZE = 100`.
+
+## Frontend mapping
+
+The frontend model lives in `src/types/index.ts` and `src/services/policyService.ts`.
+The contracts follow its values rather than adding new names.
+
+| Frontend | Solidity | Notes |
+| --- | --- | --- |
+| `type: "health"` | `PolicyType.Health` (0) | Same order as the frontend union. |
+| `type: "vehicle"` | `PolicyType.Vehicle` (1) | |
+| `type: "life"` | `PolicyType.Life` (2) | |
+| `type: "property"` | `PolicyType.Property` (3) | |
+| `status: "active"` | `PolicyStatus.Active` (0) | Issued policies start here. |
+| `status: "pending"` | `PolicyStatus.Pending` (1) | Written by `suspendPolicy`; `reactivatePolicy` accepts only this status before `endDate`. |
+| `status: "expired"` | `PolicyStatus.Expired` (2) | Written by `markExpired`; terminal. |
+| `status: "lapsed"` | `PolicyStatus.Lapsed` (3) | Written by `cancelPolicy`; terminal. The frontend has no `cancelled` value. |
+| `type` | `policyType` | `type` is a Solidity keyword. |
+| `customerId` | `holder` | |
+| `insurerId` | `issuer` | |
+| `hash` | `termsHash` | |
+| `createdAt` | `issuedAt` | Unix timestamp instead of ISO string. |
+
+Frontend-only display fields (`policyNumber`, `customerName`, `insurerName`,
+`deductible`, `currency`, `assetDescription`, `txHash`) are not stored on chain.
 
 ## Environment variables
 

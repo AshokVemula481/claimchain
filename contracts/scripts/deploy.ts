@@ -2,21 +2,43 @@ import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import hre from "hardhat";
 
-async function main() {
-  const [deployer] = await hre.ethers.getSigners();
-  const factory = await hre.ethers.getContractFactory("RoleManager");
-  const roleManager = await factory.deploy(deployer.address);
-  await roleManager.waitForDeployment();
+interface DeploymentRecord {
+  address: string;
+  transactionHash: string;
+  blockNumber: number;
+}
 
-  const address = await roleManager.getAddress();
-  const deploymentTransaction = roleManager.deploymentTransaction();
+async function deployContract(
+  name: string,
+  args: unknown[],
+): Promise<DeploymentRecord> {
+  const factory = await hre.ethers.getContractFactory(name);
+  const contract = await factory.deploy(...args);
+  await contract.waitForDeployment();
+
+  const deploymentTransaction = contract.deploymentTransaction();
   if (!deploymentTransaction) {
-    throw new Error("Deployment transaction is unavailable");
+    throw new Error(`${name} deployment transaction is unavailable`);
   }
   const receipt = await deploymentTransaction.wait();
   if (!receipt) {
-    throw new Error("Deployment receipt is unavailable");
+    throw new Error(`${name} deployment receipt is unavailable`);
   }
+
+  return {
+    address: await contract.getAddress(),
+    transactionHash: deploymentTransaction.hash,
+    blockNumber: receipt.blockNumber,
+  };
+}
+
+async function main() {
+  const [deployer] = await hre.ethers.getSigners();
+  const roleManager = await deployContract("RoleManager", [deployer.address]);
+  const policyRegistry = await deployContract("PolicyRegistry", [
+    roleManager.address,
+  ]);
+
   const projectRoot = process.cwd();
   const deploymentsDir = path.join(projectRoot, "deployments");
   const deploymentFile = path.join(
@@ -24,26 +46,30 @@ async function main() {
     `${hre.network.name}.json`,
   );
 
-  await fs.mkdir(deploymentsDir, { recursive: true });
-  await fs.writeFile(
-    deploymentFile,
-    `${JSON.stringify(
-      {
-        network: hre.network.name,
-        contract: "RoleManager",
-        address,
-        deployer: deployer.address,
-        transactionHash: deploymentTransaction.hash,
-        blockNumber: receipt.blockNumber,
-        deployedAt: new Date().toISOString(),
+  const deployment = {
+    network: hre.network.name,
+    deployer: deployer.address,
+    deployedAt: new Date().toISOString(),
+    addresses: {
+      RoleManager: roleManager.address,
+      PolicyRegistry: policyRegistry.address,
+    },
+    contracts: {
+      RoleManager: roleManager,
+      PolicyRegistry: {
+        ...policyRegistry,
+        roleManager: roleManager.address,
       },
-      null,
-      2,
-    )}\n`,
-    "utf8",
-  );
+    },
+  };
 
-  console.log(`Deployed RoleManager on ${hre.network.name}: ${address}`);
+  await fs.mkdir(deploymentsDir, { recursive: true });
+  await fs.writeFile(deploymentFile, `${JSON.stringify(deployment, null, 2)}\n`, "utf8");
+
+  console.log(`Deployed RoleManager on ${hre.network.name}: ${roleManager.address}`);
+  console.log(
+    `Deployed PolicyRegistry on ${hre.network.name}: ${policyRegistry.address}`,
+  );
   console.log(`Saved deployment to ${path.relative(projectRoot, deploymentFile)}`);
 }
 
