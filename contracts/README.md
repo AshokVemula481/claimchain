@@ -53,14 +53,16 @@ contracts/
 | --- | --- | --- | --- |
 | `RoleManager` | `DEFAULT_ADMIN_ROLE`, `INSURER_ROLE`, `VERIFIER_ROLE`; admin grants/revokes, members renounce | `isAdmin`, `isInsurer`, `isVerifier` | OpenZeppelin `RoleGranted`, `RoleRevoked` |
 | `PolicyRegistry` | `INSURER_ROLE` issues; issuing insurer or admin changes status; admin sets claim registry; only claim registry consumes coverage | `issuePolicy`, `suspendPolicy`, `reactivatePolicy`, `cancelPolicy`, `markExpired`, `isActive`, `remainingCoverage`, `setClaimRegistry`, `consumeCoverage`, `getPolicy`, `policyCount`, `policiesOfHolder` | `PolicyIssued`, `PolicyStatusChanged`, `CoverageConsumed`, `ClaimRegistrySet` |
-| `ClaimRegistry` (C-1) | Holder submits own claim; insurer/admin assign; verifier self-claims; assigned verifier verifies/flags; assigned verifier or issuing insurer/admin requests info; claimant responds | `submitClaim`, `assignVerifier`, `claimForVerification`, `verifyClaim`, `flagClaim`, `requestInfo`, `respondToInfo`, `getClaim`, `claimCount`, `claimsOfClaimant`, `documentOwner` | `ClaimSubmitted`, `ClaimAssigned`, `EvidenceVerified`, `ClaimFlagged`, `InfoRequested`, `InfoProvided`, `ClaimStatusChanged` |
+| `ClaimRegistry` | Holder submits/responds; insurer/admin assign/request/approve/reject; verifier self-claims/verifies/flags; payout vault marks paid | `submitClaim`, `assignVerifier`, `claimForVerification`, `verifyClaim`, `flagClaim`, `requestInfo`, `respondToInfo`, `approveClaim`, `rejectClaim`, `setPayoutVault`, `markPaid`, `getPayoutInfo`, `getClaim`, `claimCount`, `claimsOfClaimant`, `documentOwner`, `outstandingApproved` | `ClaimSubmitted`, `ClaimAssigned`, `EvidenceVerified`, `ClaimFlagged`, `InfoRequested`, `InfoProvided`, `ClaimApproved`, `ClaimRejected`, `ClaimPaid`, `PayoutVaultSet`, `ClaimStatusChanged` |
+| `MockUSDC` | Demo-only ERC20, 6 decimals; admin mints | `decimals`, `mint` | ERC20 `Transfer` |
+| `PayoutVault` | Insurer deposits/withdraws; anyone settles approved claims; admin pauses | `depositFunds`, `withdrawFunds`, `settleClaim`, `canSettle`, `pause`, `unpause`, `insurerBalances`, `totalInsurerBalance`, `settled` | `FundsDeposited`, `FundsWithdrawn`, `ClaimSettled` |
 
 `PolicyRegistry` stores amounts as unit-agnostic `uint256` values in the
 smallest unit of the future payout asset; Section D decides that asset. Policy
 ids are sequential from `1`, and holder pagination is capped at
 `MAX_PAGE_SIZE = 100`.
 
-## Claim lifecycle (C-1)
+## Claim lifecycle
 
 ```mermaid
 stateDiagram-v2
@@ -70,25 +72,48 @@ stateDiagram-v2
     UnderVerification --> InfoRequested: flagClaim / requestInfo
     Verified --> InfoRequested: requestInfo
     InfoRequested --> UnderVerification: respondToInfo
-    Verified --> Approved: C-2 approve
-    Verified --> Rejected: C-2 reject
-    Approved --> Paid: C-2 payout hook
+    Verified --> Approved: approveClaim
+    Verified --> Rejected: rejectClaim
+    Approved --> Paid: settleClaim -> markPaid
 ```
 
-## Function-by-role (ClaimRegistry C-1)
+## Function-by-role (ClaimRegistry)
 
 | Role / caller | Functions |
 | --- | --- |
 | Policy holder (claimant) | `submitClaim`, `respondToInfo`, read views |
-| Insurer / Admin | `assignVerifier`, `requestInfo` (issuing insurer or admin) |
+| Insurer / Admin | `assignVerifier`, `requestInfo`, `approveClaim`, `rejectClaim` (issuing insurer or admin; conflict-of-interest blocks self-approve/reject) |
 | Verifier (`VERIFIER_ROLE`) | `claimForVerification`, `verifyClaim`, `flagClaim`, `requestInfo` when assigned |
-| Anyone | `getClaim`, `claimCount`, `claimsOfClaimant`, `documentOwner` |
+| Payout vault | `markPaid` |
+| Admin | `setPayoutVault` |
+| Anyone | `getClaim`, `getPayoutInfo`, `claimCount`, `claimsOfClaimant`, `documentOwner`, `outstandingApproved` |
 
-## Frontend-difference notes (ClaimRegistry C-1)
+## Payout money flow
+
+```mermaid
+flowchart LR
+    I[Insurer wallet] -->|approve + depositFunds USDC| V[PayoutVault]
+    V -->|tracks insurerBalances / totalInsurerBalance| V
+    A[Anyone] -->|settleClaim claimId| V
+    V -->|checks canSettle: Approved, not settled, insurer balance, vault liquidity| CR[ClaimRegistry.getPayoutInfo]
+    V -->|markPaid claimId| CR2[ClaimRegistry]
+    CR2 -->|Approved -> Paid, outstandingApproved -= approvedAmount| CR2
+    V -->|safeTransfer USDC to claimant| C[Claimant wallet]
+    I -->|withdrawFunds free balance only| V
+```
+
+**Decimals:** `MockUSDC` uses 6 decimals (USDC-style). All policy/claim amounts are unit-agnostic `uint256` smallest units; the demo assumes the same 6-decimal asset for coverage and payout accounting.
+
+**Insurer isolation:** `PayoutVault.insurerBalances[insurer]` is debited on settlement; withdrawals are limited to `balance - ClaimRegistry.outstandingApproved(insurer)`. One insurer cannot withdraw funds reserved for another insurer's approved claims.
+
+**Pause:** `pause()/unpause()` are admin-only. Pausing blocks `depositFunds` and `settleClaim`; `withdrawFunds` remains available so insurers can recover free balance unless governance chooses differently (current implementation allows withdraw while paused).
+
+## Frontend-difference notes
 
 - Frontend `claimService.flag()` moved claims to `info_requested` with no confidence/report; contract `flagClaim` follows that status move but also requires `reportHash`, `confidence 0..100`, sets `flagged=true`, and emits `ClaimFlagged`.
-- Frontend `submit` auto-anchored `txHash` and stored many display fields (claimNumber, names, location, fraudScore); contract stores only on-chain hashes/ids/amounts/status, and tx anchoring remains an off-chain/indexer concern.
-- Frontend verifier report used checklist/comments/recommendation; contract stores `reportHash` + `confidence` + `flagged`, keeping detailed report content off-chain by hash reference.
+- Frontend `submit` auto-anchored `txHash` and stored many display fields; contract stores only on-chain hashes/ids/amounts/status, and tx anchoring remains an off-chain/indexer concern.
+- Frontend verifier report used checklist/comments/recommendation; contract stores `reportHash` + `confidence` + `flagged`.
+- Frontend approve/reject/settle are service calls; contracts enforce status guards, conflict-of-interest, coverage reservation, payout vault auth, and ERC20 settlement.
 
 ## Frontend mapping
 

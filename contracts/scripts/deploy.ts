@@ -33,7 +33,17 @@ async function deployContract(
 }
 
 async function main() {
+  const network = hre.network.name;
   const [deployer] = await hre.ethers.getSigners();
+  const demoNetworks = new Set(["hardhat", "localhost", "sepolia"]);
+  const payoutAssetAddress = process.env.PAYOUT_ASSET_ADDRESS;
+
+  if (!demoNetworks.has(network) && !payoutAssetAddress) {
+    throw new Error(
+      `MockUSDC deploy is only allowed on hardhat/localhost/sepolia; set PAYOUT_ASSET_ADDRESS for ${network}`,
+    );
+  }
+
   const roleManager = await deployContract("RoleManager", [deployer.address]);
   const policyRegistry = await deployContract("PolicyRegistry", [
     roleManager.address,
@@ -47,26 +57,60 @@ async function main() {
     "PolicyRegistry",
     policyRegistry.address,
   );
-  const setTx = await policyRegistryContract.setClaimRegistry(
+  let tx = await policyRegistryContract.setClaimRegistry(claimRegistry.address);
+  await tx.wait();
+
+  let mockUsdc: DeploymentRecord | undefined;
+  let assetAddress = payoutAssetAddress;
+  if (!assetAddress) {
+    mockUsdc = await deployContract("MockUSDC", [roleManager.address]);
+    assetAddress = mockUsdc.address;
+  }
+
+  const payoutVault = await deployContract("PayoutVault", [
+    roleManager.address,
+    claimRegistry.address,
+    assetAddress,
+  ]);
+
+  const claimRegistryContract = await hre.ethers.getContractAt(
+    "ClaimRegistry",
     claimRegistry.address,
   );
-  await setTx.wait();
+  tx = await claimRegistryContract.setPayoutVault(payoutVault.address);
+  await tx.wait();
+
+  if (mockUsdc && (network === "hardhat" || network === "localhost")) {
+    const roleManagerContract = await hre.ethers.getContractAt(
+      "RoleManager",
+      roleManager.address,
+    );
+    const insurerRole = await roleManagerContract.INSURER_ROLE();
+    tx = await roleManagerContract.grantRole(insurerRole, deployer.address);
+    await tx.wait();
+    const usdc = await hre.ethers.getContractAt("MockUSDC", mockUsdc.address);
+    tx = await usdc.mint(deployer.address, 1_000_000n * 1_000_000n);
+    await tx.wait();
+    tx = await usdc.approve(payoutVault.address, hre.ethers.MaxUint256);
+    await tx.wait();
+    console.log(`Demo minted 1,000,000 USDC to deployer on ${network}`);
+  }
 
   const projectRoot = process.cwd();
   const deploymentsDir = path.join(projectRoot, "deployments");
-  const deploymentFile = path.join(
-    deploymentsDir,
-    `${hre.network.name}.json`,
-  );
+  const deploymentFile = path.join(deploymentsDir, `${network}.json`);
 
   const deployment = {
-    network: hre.network.name,
+    network,
     deployer: deployer.address,
     deployedAt: new Date().toISOString(),
     addresses: {
       RoleManager: roleManager.address,
       PolicyRegistry: policyRegistry.address,
       ClaimRegistry: claimRegistry.address,
+      ...(mockUsdc ? { MockUSDC: mockUsdc.address } : {}),
+      PayoutVault: payoutVault.address,
+      PayoutAsset: assetAddress,
     },
     contracts: {
       RoleManager: roleManager,
@@ -79,21 +123,35 @@ async function main() {
         ...claimRegistry,
         roleManager: roleManager.address,
         policyRegistry: policyRegistry.address,
+        payoutVault: payoutVault.address,
+      },
+      ...(mockUsdc
+        ? { MockUSDC: { ...mockUsdc, roleManager: roleManager.address } }
+        : {}),
+      PayoutVault: {
+        ...payoutVault,
+        roleManager: roleManager.address,
+        claimRegistry: claimRegistry.address,
+        asset: assetAddress,
       },
     },
   };
 
   await fs.mkdir(deploymentsDir, { recursive: true });
-  await fs.writeFile(deploymentFile, `${JSON.stringify(deployment, null, 2)}\n`, "utf8");
+  await fs.writeFile(
+    deploymentFile,
+    `${JSON.stringify(deployment, null, 2)}\n`,
+    "utf8",
+  );
 
-  console.log(`Deployed RoleManager on ${hre.network.name}: ${roleManager.address}`);
-  console.log(
-    `Deployed PolicyRegistry on ${hre.network.name}: ${policyRegistry.address}`,
-  );
-  console.log(
-    `Deployed ClaimRegistry on ${hre.network.name}: ${claimRegistry.address}`,
-  );
+  console.log(`Deployed RoleManager on ${network}: ${roleManager.address}`);
+  console.log(`Deployed PolicyRegistry on ${network}: ${policyRegistry.address}`);
+  console.log(`Deployed ClaimRegistry on ${network}: ${claimRegistry.address}`);
+  if (mockUsdc) console.log(`Deployed MockUSDC on ${network}: ${mockUsdc.address}`);
+  console.log(`Deployed PayoutVault on ${network}: ${payoutVault.address}`);
+  console.log(`Payout asset: ${assetAddress}`);
   console.log(`PolicyRegistry.claimRegistry set to ${claimRegistry.address}`);
+  console.log(`ClaimRegistry.payoutVault set to ${payoutVault.address}`);
   console.log(`Saved deployment to ${path.relative(projectRoot, deploymentFile)}`);
 }
 

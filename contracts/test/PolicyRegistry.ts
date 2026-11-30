@@ -696,6 +696,24 @@ describe("PolicyRegistry", function () {
       .withArgs(expiredId, 100n, 900n);
   });
 
+  it("consumeCoverage reverts for every PolicyStatus except Active and Expired", async function () {
+    const { policyRegistry, admin, insurer, holder, claimRegistry } = await loadFixture(deployFixture);
+    await policyRegistry.connect(admin).setClaimRegistry(claimRegistry.address);
+    const statuses = ["Active", "Pending", "Expired", "Lapsed"] as const;
+    for (const status of statuses) {
+      const now = await time.latest();
+      const id = await issuePolicy(policyRegistry, insurer, holder.address, { startDate: now - 10, endDate: now + 1000 });
+      const policy = await policyRegistry.getPolicy(id);
+      const inPeriod = Number(policy.startDate) + 1;
+      if (status === "Pending") await policyRegistry.connect(insurer).suspendPolicy(id);
+      else if (status === "Lapsed") await policyRegistry.connect(insurer).cancelPolicy(id);
+      else if (status === "Expired") { await time.increaseTo(Number(policy.endDate) + 1); await policyRegistry.connect(admin).markExpired(id); }
+      const call = policyRegistry.connect(claimRegistry).consumeCoverage(id, 1n, inPeriod);
+      if (status === "Active" || status === "Expired") await expect(call).to.emit(policyRegistry, "CoverageConsumed");
+      else await expect(call).to.be.revertedWithCustomError(policyRegistry, "PolicyNotConsumable");
+    }
+  });
+
   it("paginates holder policy ids with offset, limit and a hard cap", async function () {
     const { policyRegistry, insurer, holder, stranger } = await loadFixture(
       deployFixture,

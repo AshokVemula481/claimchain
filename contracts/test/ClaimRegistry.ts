@@ -436,6 +436,8 @@ describe("ClaimRegistry", function () {
     expect(await fx.claimRegistry.claimsOfClaimant(fx.holder.address, 10, 10)).to.deep.equal([]);
     expect(await fx.claimRegistry.claimsOfClaimant(fx.holder.address, 0, 0)).to.deep.equal([]);
     expect(await fx.claimRegistry.claimsOfClaimant(fx.stranger.address, 0, 10)).to.deep.equal([]);
+    const capped = await fx.claimRegistry.claimsOfClaimant(fx.holder.address, 0, 200);
+    expect(capped).to.have.length(5);
   });
 
   it("reverts on unknown claim ids", async function () {
@@ -469,6 +471,19 @@ describe("ClaimRegistry", function () {
     await fx.roleManager.grantRole(fx.INSURER_ROLE, otherInsurer.address);
     await fx.claimRegistry.connect(fx.admin).setPayoutVault(fx.verifier2.address);
 
+    // insurer-as-claimant conflict
+    const now = await time.latest();
+    await fx.policyRegistry.connect(fx.insurer).issuePolicy(fx.insurer.address, 0, 500n, 1n, now-10, now+5000, ethers.id("self"));
+    const selfPolicy = await fx.policyRegistry.policyCount();
+    await fx.claimRegistry.connect(fx.insurer).submitClaim(selfPolicy, 100n, ethers.id("self-i"), [doc(770)]);
+    const selfClaimId = await fx.claimRegistry.claimCount();
+    await fx.claimRegistry.connect(fx.admin).assignVerifier(selfClaimId, fx.verifier.address);
+    await fx.claimRegistry.connect(fx.verifier).verifyClaim(selfClaimId, ethers.id("r"), 80);
+    await expect(fx.claimRegistry.connect(fx.insurer).approveClaim(selfClaimId, 50n, ethers.id("ok")))
+      .to.be.revertedWithCustomError(fx.claimRegistry, "ConflictOfInterest");
+    await expect(fx.claimRegistry.connect(fx.insurer).rejectClaim(selfClaimId, ethers.id("no")))
+      .to.be.revertedWithCustomError(fx.claimRegistry, "ConflictOfInterest");
+
     const mkVerified = async (n: number) => {
       const id = await submit(fx.claimRegistry, fx.holder, 1n, 100n, ethers.id(`a${n}`), [doc(810+n)]);
       await fx.claimRegistry.connect(fx.insurer).assignVerifier(id, fx.verifier.address);
@@ -494,6 +509,8 @@ describe("ClaimRegistry", function () {
       .to.be.revertedWithCustomError(fx.claimRegistry, "CallerNotAdmin");
     await expect(fx.claimRegistry.connect(fx.admin).setPayoutVault(ethers.ZeroAddress))
       .to.be.revertedWithCustomError(fx.claimRegistry, "ZeroPayoutVault");
+    await expect(fx.claimRegistry.connect(fx.admin).setPayoutVault(fx.verifier.address))
+      .to.emit(fx.claimRegistry, "PayoutVaultSet").withArgs(fx.verifier2.address, fx.verifier.address);
     await expect(fx.claimRegistry.connect(fx.stranger).markPaid(c3))
       .to.be.revertedWithCustomError(fx.claimRegistry, "CallerNotPayoutVault");
   });
@@ -514,13 +531,17 @@ describe("ClaimRegistry", function () {
       .to.be.revertedWithCustomError(fx.claimRegistry, "ApprovedAmountExceedsClaim");
     await expect(fx.claimRegistry.connect(fx.insurer).approveClaim(c1, 100n, ethers.ZeroHash))
       .to.be.revertedWithCustomError(fx.claimRegistry, "ZeroReasonHash");
+    await expect(fx.claimRegistry.connect(fx.insurer).rejectClaim(c1, ethers.ZeroHash))
+      .to.be.revertedWithCustomError(fx.claimRegistry, "ZeroReasonHash");
 
     // two claims exceed coverage: policy 1000, first 700 ok, second 400 reverts
     const b1 = await mk(2, 700n);
     const b2 = await mk(3, 400n);
     await fx.claimRegistry.connect(fx.insurer).approveClaim(b1, 700n, ethers.id("ok"));
+    expect(await fx.claimRegistry.outstandingApproved(fx.insurer.address)).to.equal(700n);
     await expect(fx.claimRegistry.connect(fx.insurer).approveClaim(b2, 400n, ethers.id("ok")))
       .to.be.revertedWithCustomError(fx.policyRegistry, "CoverageExceeded");
+    expect(await fx.claimRegistry.outstandingApproved(fx.insurer.address)).to.equal(700n);
 
     const rej = await mk(4, 50n);
     const rejHash = doc(834);
@@ -586,9 +607,13 @@ describe("ClaimRegistry", function () {
     await expect(fx.claimRegistry.connect(fx.insurer).approveClaim(id, 123n, ethers.id("reason")))
       .to.emit(fx.claimRegistry, "ClaimApproved").withArgs(id, fx.insurer.address, 123n, ethers.id("reason"))
       .and.to.emit(fx.claimRegistry, "ClaimStatusChanged").withArgs(id, ClaimStatus.Verified, ClaimStatus.Approved, fx.insurer.address);
-    const [claimant, approvedAmount, status] = await fx.claimRegistry.getPayoutInfo(id);
+    const [claimant, issuer, approvedAmount, status] = await fx.claimRegistry.getPayoutInfo(id);
     expect(claimant).to.equal(fx.holder.address);
+    expect(issuer).to.equal(fx.insurer.address);
     expect(approvedAmount).to.equal(123n);
     expect(status).to.equal(ClaimStatus.Approved);
+    expect(await fx.claimRegistry.outstandingApproved(fx.insurer.address)).to.equal(123n);
+    await fx.claimRegistry.connect(fx.stranger).markPaid(id);
+    expect(await fx.claimRegistry.outstandingApproved(fx.insurer.address)).to.equal(0n);
   });
 });

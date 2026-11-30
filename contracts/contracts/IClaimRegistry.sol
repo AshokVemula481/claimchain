@@ -150,7 +150,10 @@ interface IClaimRegistry {
     /// @notice Returns payout info for a claim.
     function getPayoutInfo(
         uint256 claimId
-    ) external view returns (address claimant, uint256 approvedAmount, ClaimStatus status);
+    )
+        external
+        view
+        returns (address claimant, address issuer, uint256 approvedAmount, ClaimStatus status);
 
     /// @notice Returns a claim by id.
     function getClaim(uint256 claimId) external view returns (Claim memory);
@@ -167,4 +170,7 @@ interface IClaimRegistry {
 
     /// @notice Returns the live claim id that owns a document hash, or zero.
     function documentOwner(bytes32 hash) external view returns (uint256);
+
+    /// @notice Returns total approved amount not yet marked paid for an issuer.
+    function outstandingApproved(address issuer) external view returns (uint256);
 }

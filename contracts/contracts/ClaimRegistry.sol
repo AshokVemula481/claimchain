@@ -20,6 +20,9 @@ contract ClaimRegistry is IClaimRegistry {
     /// @notice Maximum page size for claimant pagination.
     uint256 public constant MAX_PAGE_SIZE = 100;
 
+    /// @notice Total approved amount not yet marked paid, per policy.
+    mapping(address => uint256) public outstandingApproved;
+
     uint256 private _claimCount;
     address public payoutVault;
     mapping(uint256 => Claim) private _claims;
@@ -242,6 +245,8 @@ contract ClaimRegistry is IClaimRegistry {
 
         policyRegistry.consumeCoverage(claim.policyId, approvedAmount, claim.submittedAt);
         claim.approvedAmount = approvedAmount;
+        IPolicyRegistry.Policy memory policy = policyRegistry.getPolicy(claim.policyId);
+        outstandingApproved[policy.issuer] += approvedAmount;
         _transition(claim, ClaimStatus.Approved, msg.sender);
         emit ClaimApproved(claimId, msg.sender, approvedAmount, reasonHash);
     }
@@ -275,6 +280,8 @@ contract ClaimRegistry is IClaimRegistry {
         if (msg.sender != payoutVault) revert CallerNotPayoutVault();
         Claim storage claim = _getClaim(claimId);
         _requireStatus(claim.status, ClaimStatus.Approved);
+        IPolicyRegistry.Policy memory policy = policyRegistry.getPolicy(claim.policyId);
+        outstandingApproved[policy.issuer] -= claim.approvedAmount;
         _transition(claim, ClaimStatus.Paid, msg.sender);
         emit ClaimPaid(claimId, claim.approvedAmount);
     }
@@ -282,9 +289,15 @@ contract ClaimRegistry is IClaimRegistry {
     /// @notice Returns lightweight payout info for Section D vault integration.
     function getPayoutInfo(
         uint256 claimId
-    ) external view override returns (address claimant, uint256 approvedAmount, ClaimStatus status) {
+    )
+        external
+        view
+        override
+        returns (address claimant, address issuer, uint256 approvedAmount, ClaimStatus status)
+    {
         Claim storage claim = _getClaim(claimId);
-        return (claim.claimant, claim.approvedAmount, claim.status);
+        IPolicyRegistry.Policy memory policy = policyRegistry.getPolicy(claim.policyId);
+        return (claim.claimant, policy.issuer, claim.approvedAmount, claim.status);
     }
 
     /// @notice Returns a claim by id.
@@ -323,13 +336,11 @@ contract ClaimRegistry is IClaimRegistry {
         return _documentOwner[hash];
     }
 
-    /// @notice Releases document hashes owned by a claim. Used by C-2 on rejection.
+    /// @notice Releases document hashes owned by a claim. Used on rejection.
     function _releaseClaimDocuments(uint256 claimId) internal {
         bytes32[] storage hashes = _claims[claimId].documentHashes;
         for (uint256 i = 0; i < hashes.length; i++) {
-            if (_documentOwner[hashes[i]] == claimId) {
-                _documentOwner[hashes[i]] = 0;
-            }
+            _documentOwner[hashes[i]] = 0;
         }
     }
 
