@@ -41,6 +41,7 @@ contract PayoutVault is ReentrancyGuard, Pausable {
     error ClaimNotSettled(uint256 claimId);
     error ClaimNotApproved(uint256 claimId);
     error InsufficientVaultLiquidity(uint256 available, uint256 required);
+    error UnsupportedToken(uint256 expected, uint256 received);
 
     constructor(address roleManagerAddress, address claimRegistryAddress, address assetAddress) {
         if (roleManagerAddress == address(0)) revert ZeroRoleManager();
@@ -64,9 +65,12 @@ contract PayoutVault is ReentrancyGuard, Pausable {
     function depositFunds(uint256 amount) external nonReentrant whenNotPaused {
         if (!roleManager.isInsurer(msg.sender)) revert CallerNotInsurer();
         if (amount == 0) revert ZeroAmount();
+        uint256 balanceBefore = asset.balanceOf(address(this));
+        asset.safeTransferFrom(msg.sender, address(this), amount);
+        uint256 received = asset.balanceOf(address(this)) - balanceBefore;
+        if (received != amount) revert UnsupportedToken(amount, received);
         insurerBalances[msg.sender] += amount;
         totalInsurerBalance += amount;
-        asset.safeTransferFrom(msg.sender, address(this), amount);
         emit FundsDeposited(msg.sender, amount);
     }
 

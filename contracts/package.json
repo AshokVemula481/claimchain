@@ -11,7 +11,8 @@
     "deploy:local": "hardhat run scripts/deploy.ts --network local",
     "deploy:hardhat": "hardhat run scripts/deploy.ts --network hardhat",
     "clean": "hardhat clean",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "lint:sol": "solhint \"contracts/**/*.sol\""
   },
   "devDependencies": {
     "@nomicfoundation/hardhat-toolbox": "^6.0.0",
@@ -24,6 +25,7 @@
     "ethers": "^6.17.0",
     "hardhat": "^2.30.0",
     "hardhat-gas-reporter": "^2.3.0",
+    "solhint": "^5.2.0",
     "solidity-coverage": "^0.8.17",
     "ts-node": "^10.9.2",
     "typescript": "^5.9.3"

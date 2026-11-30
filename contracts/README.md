@@ -24,9 +24,10 @@ npm run compile
 | `npm test` | Run the TypeScript/Mocha contract tests with gas reporting. |
 | `npm run coverage` | Run tests with `solidity-coverage` (line and branch metrics). |
 | `npm run gas` | Run tests with the gas reporter enabled. |
+| `npm run lint:sol` | Run Solhint static analysis on Solidity sources. |
 | `npm run node` | Start a local JSON-RPC chain on `http://127.0.0.1:8545`. |
-| `npm run deploy:local` | Deploy `RoleManager` and `PolicyRegistry` to the `local` chain. |
-| `npm run deploy:hardhat` | Deploy both contracts to the ephemeral in-process Hardhat chain. |
+| `npm run deploy:local` | Deploy contracts to the `local` chain. |
+| `npm run deploy:hardhat` | Deploy contracts to the ephemeral in-process Hardhat chain. |
 | `npm run clean` | Remove artifacts, cache and generated types. |
 | `npm run typecheck` | Type-check the contract package only. |
 
