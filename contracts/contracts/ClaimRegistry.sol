@@ -25,7 +25,25 @@ contract ClaimRegistry is IClaimRegistry {
 
     uint256 private _claimCount;
     address public payoutVault;
-    mapping(uint256 => Claim) private _claims;
+
+    struct ClaimRecord {
+        uint128 id;
+        uint128 policyId;
+        address claimant;
+        ClaimStatus status;
+        uint8 confidence;
+        bool flagged;
+        uint40 submittedAt;
+        uint128 claimedAmount;
+        uint128 approvedAmount;
+        bytes32 incidentHash;
+        bytes32[] documentHashes;
+        address assignedVerifier;
+        uint40 updatedAt;
+        bytes32 reportHash;
+    }
+
+    mapping(uint256 => ClaimRecord) private _claims;
     mapping(address => uint256[]) private _claimantClaimIds;
     mapping(bytes32 => uint256) private _documentOwner;
 
@@ -89,11 +107,12 @@ contract ClaimRegistry is IClaimRegistry {
         _validateNewDocumentHashes(documentHashes);
 
         claimId = ++_claimCount;
-        Claim storage claim = _claims[claimId];
-        claim.id = claimId;
-        claim.policyId = policyId;
+        uint40 submittedAt = uint40(block.timestamp);
+        ClaimRecord storage claim = _claims[claimId];
+        claim.id = uint128(claimId);
+        claim.policyId = uint128(policyId);
         claim.claimant = msg.sender;
-        claim.claimedAmount = claimedAmount;
+        claim.claimedAmount = uint128(claimedAmount);
         claim.approvedAmount = 0;
         claim.status = ClaimStatus.Submitted;
         claim.incidentHash = incidentHash;
@@ -101,8 +120,8 @@ contract ClaimRegistry is IClaimRegistry {
         claim.reportHash = bytes32(0);
         claim.confidence = 0;
         claim.flagged = false;
-        claim.submittedAt = block.timestamp;
-        claim.updatedAt = block.timestamp;
+        claim.submittedAt = submittedAt;
+        claim.updatedAt = submittedAt;
 
         _appendNewDocuments(claim, documentHashes);
         _claimantClaimIds[msg.sender].push(claimId);
@@ -128,7 +147,7 @@ contract ClaimRegistry is IClaimRegistry {
         if (!roleManager.isInsurer(msg.sender) && !roleManager.isAdmin(msg.sender)) {
             revert CallerNotInsurerOrAdmin();
         }
-        Claim storage claim = _getClaim(claimId);
+        ClaimRecord storage claim = _getClaim(claimId);
         _requireStatus(claim.status, ClaimStatus.Submitted);
         _requireAssignableVerifier(claim, verifier);
 
@@ -139,7 +158,7 @@ contract ClaimRegistry is IClaimRegistry {
 
     /// @notice Allows a verifier to self-assign a submitted claim.
     function claimForVerification(uint256 claimId) external override {
-        Claim storage claim = _getClaim(claimId);
+        ClaimRecord storage claim = _getClaim(claimId);
         _requireStatus(claim.status, ClaimStatus.Submitted);
         _requireAssignableVerifier(claim, msg.sender);
 
@@ -154,7 +173,7 @@ contract ClaimRegistry is IClaimRegistry {
         bytes32 reportHash,
         uint8 confidence
     ) external override {
-        Claim storage claim = _getClaim(claimId);
+        ClaimRecord storage claim = _getClaim(claimId);
         _requireAssignedVerifier(claim);
         _requireStatus(claim.status, ClaimStatus.UnderVerification);
         _requireReport(reportHash, confidence);
@@ -173,7 +192,7 @@ contract ClaimRegistry is IClaimRegistry {
         bytes32 reportHash,
         uint8 confidence
     ) external override {
-        Claim storage claim = _getClaim(claimId);
+        ClaimRecord storage claim = _getClaim(claimId);
         _requireAssignedVerifier(claim);
         _requireStatus(claim.status, ClaimStatus.UnderVerification);
         _requireReport(reportHash, confidence);
@@ -187,7 +206,7 @@ contract ClaimRegistry is IClaimRegistry {
 
     /// @notice Requests additional information from the claimant.
     function requestInfo(uint256 claimId, bytes32 noteHash) external override {
-        Claim storage claim = _getClaim(claimId);
+        ClaimRecord storage claim = _getClaim(claimId);
         if (noteHash == bytes32(0)) revert ZeroNoteHash();
         if (
             claim.status != ClaimStatus.UnderVerification &&
@@ -211,7 +230,7 @@ contract ClaimRegistry is IClaimRegistry {
         uint256 claimId,
         bytes32[] calldata newDocumentHashes
     ) external override {
-        Claim storage claim = _getClaim(claimId);
+        ClaimRecord storage claim = _getClaim(claimId);
         if (msg.sender != claim.claimant) revert CallerNotClaimant(claimId);
         _requireStatus(claim.status, ClaimStatus.InfoRequested);
         _validateNewDocumentHashes(newDocumentHashes);
@@ -231,7 +250,7 @@ contract ClaimRegistry is IClaimRegistry {
         uint256 approvedAmount,
         bytes32 reasonHash
     ) external override {
-        Claim storage claim = _getClaim(claimId);
+        ClaimRecord storage claim = _getClaim(claimId);
         _requireIssuerOrAdmin(claim.policyId);
         _requireNotClaimant(claim);
         if (claim.status != ClaimStatus.Verified) {
@@ -244,7 +263,7 @@ contract ClaimRegistry is IClaimRegistry {
         }
 
         policyRegistry.consumeCoverage(claim.policyId, approvedAmount, claim.submittedAt);
-        claim.approvedAmount = approvedAmount;
+        claim.approvedAmount = uint128(approvedAmount);
         IPolicyRegistry.Policy memory policy = policyRegistry.getPolicy(claim.policyId);
         outstandingApproved[policy.issuer] += approvedAmount;
         _transition(claim, ClaimStatus.Approved, msg.sender);
@@ -253,7 +272,7 @@ contract ClaimRegistry is IClaimRegistry {
 
     /// @notice Rejects a claim and releases its document hashes for resubmission.
     function rejectClaim(uint256 claimId, bytes32 reasonHash) external override {
-        Claim storage claim = _getClaim(claimId);
+        ClaimRecord storage claim = _getClaim(claimId);
         _requireIssuerOrAdmin(claim.policyId);
         _requireNotClaimant(claim);
         if (claim.status != ClaimStatus.Verified) {
@@ -278,7 +297,7 @@ contract ClaimRegistry is IClaimRegistry {
     /// @notice Marks an approved claim as paid. Callable only by payout vault.
     function markPaid(uint256 claimId) external override {
         if (msg.sender != payoutVault) revert CallerNotPayoutVault();
-        Claim storage claim = _getClaim(claimId);
+        ClaimRecord storage claim = _getClaim(claimId);
         _requireStatus(claim.status, ClaimStatus.Approved);
         IPolicyRegistry.Policy memory policy = policyRegistry.getPolicy(claim.policyId);
         outstandingApproved[policy.issuer] -= claim.approvedAmount;
@@ -295,14 +314,14 @@ contract ClaimRegistry is IClaimRegistry {
         override
         returns (address claimant, address issuer, uint256 approvedAmount, ClaimStatus status)
     {
-        Claim storage claim = _getClaim(claimId);
+        ClaimRecord storage claim = _getClaim(claimId);
         IPolicyRegistry.Policy memory policy = policyRegistry.getPolicy(claim.policyId);
-        return (claim.claimant, policy.issuer, claim.approvedAmount, claim.status);
+        return (claim.claimant, policy.issuer, uint256(claim.approvedAmount), claim.status);
     }
 
     /// @notice Returns a claim by id.
     function getClaim(uint256 claimId) external view override returns (Claim memory) {
-        return _getClaim(claimId);
+        return _toClaim(_getClaim(claimId));
     }
 
     /// @notice Returns the number of submitted claims.
@@ -352,11 +371,11 @@ contract ClaimRegistry is IClaimRegistry {
         }
     }
 
-    function _requireNotClaimant(Claim storage claim) internal view {
+    function _requireNotClaimant(ClaimRecord storage claim) internal view {
         if (msg.sender == claim.claimant) revert ConflictOfInterest(msg.sender);
     }
 
-    function _getClaim(uint256 claimId) internal view returns (Claim storage) {
+    function _getClaim(uint256 claimId) internal view returns (ClaimRecord storage) {
         if (claimId == 0 || claimId > _claimCount) revert ClaimNotFound(claimId);
         return _claims[claimId];
     }
@@ -365,12 +384,12 @@ contract ClaimRegistry is IClaimRegistry {
         if (current != expected) revert InvalidStatusTransition(current, expected);
     }
 
-    function _requireAssignableVerifier(Claim storage claim, address verifier) internal view {
+    function _requireAssignableVerifier(ClaimRecord storage claim, address verifier) internal view {
         if (!roleManager.isVerifier(verifier)) revert VerifierRoleRequired(verifier);
         if (verifier == claim.claimant) revert ConflictOfInterest(verifier);
     }
 
-    function _requireAssignedVerifier(Claim storage claim) internal view {
+    function _requireAssignedVerifier(ClaimRecord storage claim) internal view {
         if (!roleManager.isVerifier(msg.sender)) revert CallerNotVerifier();
         if (msg.sender != claim.assignedVerifier) {
             revert CallerNotAssignedVerifier(claim.id);
@@ -386,29 +405,59 @@ contract ClaimRegistry is IClaimRegistry {
         uint256 count = documentHashes.length;
         if (count == 0 || count > MAX_DOCUMENTS) revert InvalidDocumentCount(count);
 
-        for (uint256 i = 0; i < count; i++) {
+        for (uint256 i = 0; i < count;) {
             bytes32 hash = documentHashes[i];
             if (hash == bytes32(0)) revert ZeroDocumentHash(i);
             uint256 owner = _documentOwner[hash];
             if (owner != 0) revert DuplicateDocument(hash, owner);
-            for (uint256 j = i + 1; j < count; j++) {
+            for (uint256 j = i + 1; j < count;) {
                 if (hash == documentHashes[j]) revert DuplicateDocumentInCall(hash);
+                unchecked {
+                    ++j;
+                }
+            }
+            unchecked {
+                ++i;
             }
         }
     }
 
-    function _appendNewDocuments(Claim storage claim, bytes32[] calldata documentHashes) internal {
-        for (uint256 i = 0; i < documentHashes.length; i++) {
+    function _appendNewDocuments(ClaimRecord storage claim, bytes32[] calldata documentHashes) internal {
+        uint256 claimId = claim.id;
+        uint256 count = documentHashes.length;
+        for (uint256 i = 0; i < count;) {
             bytes32 hash = documentHashes[i];
-            _documentOwner[hash] = claim.id;
+            _documentOwner[hash] = claimId;
             claim.documentHashes.push(hash);
+            unchecked {
+                ++i;
+            }
         }
     }
 
-    function _transition(Claim storage claim, ClaimStatus newStatus, address actor) internal {
+    function _transition(ClaimRecord storage claim, ClaimStatus newStatus, address actor) internal {
         ClaimStatus oldStatus = claim.status;
         claim.status = newStatus;
-        claim.updatedAt = block.timestamp;
+        claim.updatedAt = uint40(block.timestamp);
         emit ClaimStatusChanged(claim.id, oldStatus, newStatus, actor);
+    }
+
+    function _toClaim(ClaimRecord storage claim) internal view returns (Claim memory) {
+        return Claim({
+            id: claim.id,
+            policyId: claim.policyId,
+            claimant: claim.claimant,
+            claimedAmount: claim.claimedAmount,
+            approvedAmount: claim.approvedAmount,
+            status: claim.status,
+            incidentHash: claim.incidentHash,
+            documentHashes: claim.documentHashes,
+            assignedVerifier: claim.assignedVerifier,
+            reportHash: claim.reportHash,
+            confidence: claim.confidence,
+            flagged: claim.flagged,
+            submittedAt: claim.submittedAt,
+            updatedAt: claim.updatedAt
+        });
     }
 }

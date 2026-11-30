@@ -18,7 +18,23 @@ contract PolicyRegistry is IPolicyRegistry {
     uint256 public constant MAX_PAGE_SIZE = 100;
 
     uint256 private _policyCount;
-    mapping(uint256 => Policy) private _policies;
+
+    struct PolicyRecord {
+        uint128 id;
+        uint128 coverageAmount;
+        address holder;
+        PolicyType policyType;
+        PolicyStatus status;
+        uint40 startDate;
+        uint40 endDate;
+        uint128 coverageUsed;
+        uint128 premium;
+        bytes32 termsHash;
+        address issuer;
+        uint40 issuedAt;
+    }
+
+    mapping(uint256 => PolicyRecord) private _policies;
     mapping(address => uint256[]) private _holderPolicyIds;
 
     /// @notice Reverted when the role manager is the zero address.
@@ -103,19 +119,19 @@ contract PolicyRegistry is IPolicyRegistry {
         }
 
         id = ++_policyCount;
-        _policies[id] = Policy({
-            id: id,
+        _policies[id] = PolicyRecord({
+            id: uint128(id),
+            coverageAmount: uint128(coverageAmount),
             holder: holder,
             policyType: policyType,
-            coverageAmount: coverageAmount,
-            coverageUsed: 0,
-            premium: premium,
-            startDate: startDate,
-            endDate: endDate,
             status: PolicyStatus.Active,
+            startDate: uint40(startDate),
+            endDate: uint40(endDate),
+            coverageUsed: 0,
+            premium: uint128(premium),
             termsHash: termsHash,
             issuer: msg.sender,
-            issuedAt: block.timestamp
+            issuedAt: uint40(block.timestamp)
         });
         _holderPolicyIds[holder].push(id);
 
@@ -125,7 +141,7 @@ contract PolicyRegistry is IPolicyRegistry {
     /// @notice Suspends an active policy.
     /// @param id The policy id.
     function suspendPolicy(uint256 id) external override {
-        Policy storage policy = _getPolicy(id);
+        PolicyRecord storage policy = _getPolicy(id);
         _requireIssuerOrAdmin(policy);
         if (policy.status != PolicyStatus.Active) {
             revert InvalidStatusTransition(policy.status, PolicyStatus.Pending);
@@ -139,7 +155,7 @@ contract PolicyRegistry is IPolicyRegistry {
     /// @notice Reactivates a suspended policy before its end date.
     /// @param id The policy id.
     function reactivatePolicy(uint256 id) external override {
-        Policy storage policy = _getPolicy(id);
+        PolicyRecord storage policy = _getPolicy(id);
         _requireIssuerOrAdmin(policy);
         if (policy.status != PolicyStatus.Pending) {
             revert InvalidStatusTransition(policy.status, PolicyStatus.Active);
@@ -156,7 +172,7 @@ contract PolicyRegistry is IPolicyRegistry {
     /// @notice Cancels a policy, making it terminal.
     /// @param id The policy id.
     function cancelPolicy(uint256 id) external override {
-        Policy storage policy = _getPolicy(id);
+        PolicyRecord storage policy = _getPolicy(id);
         _requireIssuerOrAdmin(policy);
         if (
             policy.status == PolicyStatus.Lapsed ||
@@ -173,7 +189,7 @@ contract PolicyRegistry is IPolicyRegistry {
     /// @notice Marks a past-due active or suspended policy as expired.
     /// @param id The policy id.
     function markExpired(uint256 id) external override {
-        Policy storage policy = _getPolicy(id);
+        PolicyRecord storage policy = _getPolicy(id);
         if (block.timestamp <= policy.endDate) {
             revert PolicyNotExpired(id);
         }
@@ -202,7 +218,7 @@ contract PolicyRegistry is IPolicyRegistry {
     function remainingCoverage(
         uint256 id
     ) external view override returns (uint256) {
-        Policy storage policy = _getPolicy(id);
+        PolicyRecord storage policy = _getPolicy(id);
         return policy.coverageAmount - policy.coverageUsed;
     }
 
@@ -232,7 +248,7 @@ contract PolicyRegistry is IPolicyRegistry {
         if (msg.sender != claimRegistry) {
             revert CallerNotClaimRegistry();
         }
-        Policy storage policy = _getPolicy(id);
+        PolicyRecord storage policy = _getPolicy(id);
         if (
             policy.status == PolicyStatus.Pending ||
             policy.status == PolicyStatus.Lapsed
@@ -245,13 +261,15 @@ contract PolicyRegistry is IPolicyRegistry {
         ) {
             revert ClaimSubmissionOutsidePolicyPeriod(id, claimSubmittedAt);
         }
-        uint256 remaining = policy.coverageAmount - policy.coverageUsed;
+        uint128 used = policy.coverageUsed;
+        uint256 remaining = policy.coverageAmount - used;
         if (amount > remaining) {
             revert CoverageExceeded(id, amount, remaining);
         }
 
-        policy.coverageUsed += amount;
-        emit CoverageConsumed(id, amount, policy.coverageAmount - policy.coverageUsed);
+        used += uint128(amount);
+        policy.coverageUsed = used;
+        emit CoverageConsumed(id, amount, policy.coverageAmount - used);
     }
 
     /// @notice Returns a policy by id.
@@ -260,7 +278,7 @@ contract PolicyRegistry is IPolicyRegistry {
     function getPolicy(
         uint256 id
     ) external view override returns (Policy memory) {
-        return _getPolicy(id);
+        return _toPolicy(_getPolicy(id));
     }
 
     /// @notice Returns the number of policies issued.
@@ -295,8 +313,11 @@ contract PolicyRegistry is IPolicyRegistry {
         }
 
         uint256[] memory page = new uint256[](pageLimit);
-        for (uint256 index = 0; index < pageLimit; index++) {
+        for (uint256 index = 0; index < pageLimit;) {
             page[index] = ids[offset + index];
+            unchecked {
+                ++index;
+            }
         }
         return page;
     }
@@ -304,7 +325,7 @@ contract PolicyRegistry is IPolicyRegistry {
     /// @notice Returns a stored policy or reverts when the id is unknown.
     /// @param id The policy id.
     /// @return The stored policy reference.
-    function _getPolicy(uint256 id) internal view returns (Policy storage) {
+    function _getPolicy(uint256 id) internal view returns (PolicyRecord storage) {
         if (id == 0 || id > _policyCount) {
             revert PolicyNotFound(id);
         }
@@ -313,7 +334,7 @@ contract PolicyRegistry is IPolicyRegistry {
 
     /// @notice Checks whether a caller may change a policy status.
     /// @param policy The policy being changed.
-    function _requireIssuerOrAdmin(Policy storage policy) internal view {
+    function _requireIssuerOrAdmin(PolicyRecord storage policy) internal view {
         if (msg.sender != policy.issuer && !roleManager.isAdmin(msg.sender)) {
             revert CallerNotIssuerOrAdmin();
         }
@@ -322,7 +343,7 @@ contract PolicyRegistry is IPolicyRegistry {
     /// @notice Checks status and timestamps for active coverage.
     /// @param policy The policy being checked.
     /// @return True when the policy is active within its period.
-    function _isActive(Policy storage policy) internal view returns (bool) {
+    function _isActive(PolicyRecord storage policy) internal view returns (bool) {
         if (policy.status != PolicyStatus.Active) {
             return false;
         }
@@ -333,5 +354,22 @@ contract PolicyRegistry is IPolicyRegistry {
             return false;
         }
         return true;
+    }
+
+    function _toPolicy(PolicyRecord storage policy) internal view returns (Policy memory) {
+        return Policy({
+            id: policy.id,
+            holder: policy.holder,
+            policyType: policy.policyType,
+            coverageAmount: policy.coverageAmount,
+            coverageUsed: policy.coverageUsed,
+            premium: policy.premium,
+            startDate: policy.startDate,
+            endDate: policy.endDate,
+            status: policy.status,
+            termsHash: policy.termsHash,
+            issuer: policy.issuer,
+            issuedAt: policy.issuedAt
+        });
     }
 }

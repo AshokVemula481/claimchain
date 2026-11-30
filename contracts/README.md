@@ -22,6 +22,7 @@ npm run compile
 | --- | --- |
 | `npm run compile` | Compile Solidity sources. |
 | `npm test` | Run the TypeScript/Mocha contract tests with gas reporting. |
+| `npm run test:property` | Run invariant property tests (set `PROPERTY_RUNS` to override 50 runs). |
 | `npm run coverage` | Run tests with `solidity-coverage` (line and branch metrics). |
 | `npm run gas` | Run tests with the gas reporter enabled. |
 | `npm run lint:sol` | Run Solhint static analysis on Solidity sources. |
@@ -108,6 +109,31 @@ flowchart LR
 **Insurer isolation:** `PayoutVault.insurerBalances[insurer]` is debited on settlement; withdrawals are limited to `balance - ClaimRegistry.outstandingApproved(insurer)`. One insurer cannot withdraw funds reserved for another insurer's approved claims.
 
 **Pause:** `pause()/unpause()` are admin-only. Pausing blocks `depositFunds` and `settleClaim`; `withdrawFunds` remains available so insurers can recover free balance unless governance chooses differently (current implementation allows withdraw while paused).
+
+## Gas optimizations
+
+Internal claim and policy records use packed `uint128` amounts, `uint40`
+timestamps, and shared slots for status/confidence/flags. External function
+signatures, return structs, events, and public storage getters are unchanged.
+Storage reads are cached in approval/coverage paths, and document/pagination
+loops use checked bounds with unchecked increments.
+
+Measured with the Hardhat gas reporter (optimizer runs = 200) using the same
+fixture and transaction sequence before and after the changes:
+
+| Method | Before gas | After gas | Change |
+| --- | ---: | ---: | ---: |
+| `submitClaim` (1 document) | 362,456 | 297,729 | -64,727 (-17.9%) |
+| `submitClaim` (10 documents) | 746,424 | 680,815 | -65,609 (-8.8%) |
+| `approveClaim` | 155,750 | 102,087 | -53,663 (-34.5%) |
+| `settleClaim` | 162,518 | 146,719 | -15,799 (-9.7%) |
+| `depositFunds` | 115,064 | 115,064 | no change |
+
+`depositFunds` is dominated by the ERC20 transfer and the fee-on-transfer
+balance check, so there was no safe behavioral change that reduced gas.
+`documentHashes` remain in contract storage: each additional document still
+costs roughly 50,000 gas, so large files should stay off chain with only their
+hashes submitted.
 
 ## Frontend-difference notes
 
