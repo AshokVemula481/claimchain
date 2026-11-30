@@ -19,13 +19,13 @@ npm run dev        # http://localhost:3000
 
 Other scripts:
 
-| Command           | What it does                              |
-| ----------------- | ----------------------------------------- |
-| `npm run dev`     | Start the dev server (Turbopack)          |
-| `npm run build`   | Production build                          |
-| `npm run start`   | Serve the production build                |
-| `npm run typecheck` | `tsc --noEmit` (strict)                |
-| `npm run lint`    | ESLint (Next.js + React Compiler rules)   |
+| Command             | What it does                            |
+| ------------------- | --------------------------------------- |
+| `npm run dev`       | Start the dev server (Turbopack)        |
+| `npm run build`     | Production build                        |
+| `npm run start`     | Serve the production build              |
+| `npm run typecheck` | `tsc --noEmit` (strict)                 |
+| `npm run lint`      | ESLint (Next.js + React Compiler rules) |
 
 > The folder name contains spaces, so the package is named `claimchain` (npm requires a valid name).
 
@@ -34,12 +34,12 @@ Other scripts:
 The top-bar **role switcher** (or the `/connect` page) lets you drop into any of four workspaces —
 or use `Ctrl/Cmd + K` for quick navigation. Each role loads a representative seeded user.
 
-| Role     | Home path          | What you can do                                                                 |
-| -------- | ------------------ | ------------------------------------------------------------------------------- |
+| Role     | Home path             | What you can do                                                                                              |
+| -------- | --------------------- | ------------------------------------------------------------------------------------------------------------ |
 | Customer | `/customer/dashboard` | Manage policies, submit claims in a 4-step wizard (drag-and-drop evidence → wallet signature), track claims. |
-| Verifier | `/verifier/dashboard` | Work a verification queue, run a checklist, sign a verification report on-chain. |
-| Insurer  | `/insurer/dashboard`  | Review verified claims, approve/reject, settle payouts, issue & manage policies. |
-| Admin    | `/admin/dashboard`    | System-wide analytics, users & roles, on-chain audit explorer, platform settings. |
+| Verifier | `/verifier/dashboard` | Work a verification queue, run a checklist, sign a verification report on-chain.                             |
+| Insurer  | `/insurer/dashboard`  | Review verified claims, approve/reject, settle payouts, issue & manage policies.                             |
+| Admin    | `/admin/dashboard`    | System-wide analytics, users & roles, on-chain audit explorer, platform settings.                            |
 
 A representative wallet is simulated for every role; the **“Sign transaction”** modal shows the
 confirm → signing → success/rejected flow that real wallets perform.
@@ -91,8 +91,8 @@ Everything needed for a live integration is already scaffolded:
    - `claimRegistry.submit(policyId, ipfsHashes, amount)` → `claimService.submit`
    - `claimRegistry.verify/approve/settle(...)` → `claimService.verify|decide|settle`
    - `contract.queryFilter()` or a subgraph → `auditService.list`
-   Update `contractAddress`, `chainId`, `explorerBaseUrl` and `nativeCurrency` in
-   `src/lib/constants.ts` (`APP_CONFIG`).
+     Update `contractAddress`, `chainId`, `explorerBaseUrl` and `nativeCurrency` in
+     `src/lib/constants.ts` (`APP_CONFIG`).
 
 3. **REST API — optional**
    Add Next.js Route Handlers or point each service at an external API. The service interfaces and
