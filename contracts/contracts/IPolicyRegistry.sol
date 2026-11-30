@@ -131,7 +131,12 @@ interface IPolicyRegistry {
     /// @notice Consumes coverage after a claim is approved.
     /// @param id The policy id.
     /// @param amount The amount to consume.
-    function consumeCoverage(uint256 id, uint256 amount) external;
+    /// @param claimSubmittedAt Timestamp when the claim was submitted.
+    function consumeCoverage(
+        uint256 id,
+        uint256 amount,
+        uint256 claimSubmittedAt
+    ) external;
 
     /// @notice Returns a policy by id.
     /// @param id The policy id.

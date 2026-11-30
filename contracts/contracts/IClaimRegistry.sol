@@ -76,6 +76,27 @@ interface IClaimRegistry {
     /// @notice Emitted when claimant provides additional information.
     event InfoProvided(uint256 indexed claimId, bytes32[] newDocumentHashes);
 
+    /// @notice Emitted when a claim is approved.
+    event ClaimApproved(
+        uint256 indexed claimId,
+        address indexed insurer,
+        uint256 approvedAmount,
+        bytes32 reasonHash
+    );
+
+    /// @notice Emitted when a claim is rejected.
+    event ClaimRejected(
+        uint256 indexed claimId,
+        address indexed insurer,
+        bytes32 reasonHash
+    );
+
+    /// @notice Emitted when a claim is paid by the payout vault.
+    event ClaimPaid(uint256 indexed claimId, uint256 approvedAmount);
+
+    /// @notice Emitted when the payout vault is changed.
+    event PayoutVaultSet(address indexed oldVault, address indexed newVault);
+
     /// @notice Emitted on every claim status transition for audit indexing.
     event ClaimStatusChanged(
         uint256 indexed claimId,
@@ -109,6 +130,27 @@ interface IClaimRegistry {
 
     /// @notice Provides additional information for an info-requested claim.
     function respondToInfo(uint256 claimId, bytes32[] calldata newDocumentHashes) external;
+
+    /// @notice Approves a verified claim and reserves coverage.
+    function approveClaim(
+        uint256 claimId,
+        uint256 approvedAmount,
+        bytes32 reasonHash
+    ) external;
+
+    /// @notice Rejects a claim and releases its document hashes.
+    function rejectClaim(uint256 claimId, bytes32 reasonHash) external;
+
+    /// @notice Sets the payout vault address.
+    function setPayoutVault(address vault) external;
+
+    /// @notice Marks an approved claim as paid. Callable only by payout vault.
+    function markPaid(uint256 claimId) external;
+
+    /// @notice Returns payout info for a claim.
+    function getPayoutInfo(
+        uint256 claimId
+    ) external view returns (address claimant, uint256 approvedAmount, ClaimStatus status);
 
     /// @notice Returns a claim by id.
     function getClaim(uint256 claimId) external view returns (Claim memory);

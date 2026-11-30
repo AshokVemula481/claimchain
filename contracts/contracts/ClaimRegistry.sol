@@ -6,8 +6,8 @@ import {IPolicyRegistry} from "./IPolicyRegistry.sol";
 import {IClaimRegistry} from "./IClaimRegistry.sol";
 
 /// @title ClaimRegistry
-/// @notice Manages claim submission and the verification flow up to the Verified state.
-/// @dev Part C-2 extends this contract with approve/reject/payout logic.
+/// @notice Manages claim submission, verification, decision, and payout handoff.
+/// @dev C-2 completes approve/reject/markPaid; C-3/C-4 may extend around this contract.
 contract ClaimRegistry is IClaimRegistry {
     /// @notice Role manager used for access control checks.
     IRoleManager public immutable roleManager;
@@ -21,6 +21,7 @@ contract ClaimRegistry is IClaimRegistry {
     uint256 public constant MAX_PAGE_SIZE = 100;
 
     uint256 private _claimCount;
+    address public payoutVault;
     mapping(uint256 => Claim) private _claims;
     mapping(address => uint256[]) private _claimantClaimIds;
     mapping(bytes32 => uint256) private _documentOwner;
@@ -49,6 +50,12 @@ contract ClaimRegistry is IClaimRegistry {
     error CallerNotClaimant(uint256 claimId);
     error CallerNotAuthorizedForInfoRequest(uint256 claimId);
     error TotalDocumentsExceeded(uint256 total, uint256 max);
+    error CallerNotAdmin();
+    error ZeroPayoutVault();
+    error CallerNotPayoutVault();
+    error ZeroApprovedAmount();
+    error ApprovedAmountExceedsClaim(uint256 approvedAmount, uint256 claimedAmount);
+    error ZeroReasonHash();
 
     /// @notice Creates a claim registry.
     /// @param roleManagerAddress Role manager address.
@@ -215,6 +222,71 @@ contract ClaimRegistry is IClaimRegistry {
         emit InfoProvided(claimId, newDocumentHashes);
     }
 
+    /// @notice Approves a verified claim and reserves policy coverage.
+    function approveClaim(
+        uint256 claimId,
+        uint256 approvedAmount,
+        bytes32 reasonHash
+    ) external override {
+        Claim storage claim = _getClaim(claimId);
+        _requireIssuerOrAdmin(claim.policyId);
+        _requireNotClaimant(claim);
+        if (claim.status != ClaimStatus.Verified) {
+            revert InvalidStatusTransition(claim.status, ClaimStatus.Approved);
+        }
+        if (reasonHash == bytes32(0)) revert ZeroReasonHash();
+        if (approvedAmount == 0) revert ZeroApprovedAmount();
+        if (approvedAmount > claim.claimedAmount) {
+            revert ApprovedAmountExceedsClaim(approvedAmount, claim.claimedAmount);
+        }
+
+        policyRegistry.consumeCoverage(claim.policyId, approvedAmount, claim.submittedAt);
+        claim.approvedAmount = approvedAmount;
+        _transition(claim, ClaimStatus.Approved, msg.sender);
+        emit ClaimApproved(claimId, msg.sender, approvedAmount, reasonHash);
+    }
+
+    /// @notice Rejects a claim and releases its document hashes for resubmission.
+    function rejectClaim(uint256 claimId, bytes32 reasonHash) external override {
+        Claim storage claim = _getClaim(claimId);
+        _requireIssuerOrAdmin(claim.policyId);
+        _requireNotClaimant(claim);
+        if (claim.status != ClaimStatus.Verified) {
+            revert InvalidStatusTransition(claim.status, ClaimStatus.Rejected);
+        }
+        if (reasonHash == bytes32(0)) revert ZeroReasonHash();
+
+        _releaseClaimDocuments(claimId);
+        _transition(claim, ClaimStatus.Rejected, msg.sender);
+        emit ClaimRejected(claimId, msg.sender, reasonHash);
+    }
+
+    /// @notice Sets the payout vault allowed to mark claims paid.
+    function setPayoutVault(address vault) external override {
+        if (!roleManager.isAdmin(msg.sender)) revert CallerNotAdmin();
+        if (vault == address(0)) revert ZeroPayoutVault();
+        address oldVault = payoutVault;
+        payoutVault = vault;
+        emit PayoutVaultSet(oldVault, vault);
+    }
+
+    /// @notice Marks an approved claim as paid. Callable only by payout vault.
+    function markPaid(uint256 claimId) external override {
+        if (msg.sender != payoutVault) revert CallerNotPayoutVault();
+        Claim storage claim = _getClaim(claimId);
+        _requireStatus(claim.status, ClaimStatus.Approved);
+        _transition(claim, ClaimStatus.Paid, msg.sender);
+        emit ClaimPaid(claimId, claim.approvedAmount);
+    }
+
+    /// @notice Returns lightweight payout info for Section D vault integration.
+    function getPayoutInfo(
+        uint256 claimId
+    ) external view override returns (address claimant, uint256 approvedAmount, ClaimStatus status) {
+        Claim storage claim = _getClaim(claimId);
+        return (claim.claimant, claim.approvedAmount, claim.status);
+    }
+
     /// @notice Returns a claim by id.
     function getClaim(uint256 claimId) external view override returns (Claim memory) {
         return _getClaim(claimId);
@@ -267,6 +339,10 @@ contract ClaimRegistry is IClaimRegistry {
         if (msg.sender != policy.issuer && !roleManager.isAdmin(msg.sender)) {
             revert CallerNotAuthorizedForInfoRequest(policyId);
         }
+    }
+
+    function _requireNotClaimant(Claim storage claim) internal view {
+        if (msg.sender == claim.claimant) revert ConflictOfInterest(msg.sender);
     }
 
     function _getClaim(uint256 claimId) internal view returns (Claim storage) {

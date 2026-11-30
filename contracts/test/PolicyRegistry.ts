@@ -589,20 +589,21 @@ describe("PolicyRegistry", function () {
     const id = await issuePolicy(policyRegistry, insurer, holder.address);
 
     await expect(
-      policyRegistry.connect(stranger).consumeCoverage(id, 200n),
+      policyRegistry.connect(stranger).consumeCoverage(id, 200n, 0n),
     ).to.be.revertedWithCustomError(policyRegistry, "CallerNotClaimRegistry");
     await expect(
-      policyRegistry.connect(admin).consumeCoverage(id, 200n),
+      policyRegistry.connect(admin).consumeCoverage(id, 200n, 0n),
     ).to.be.revertedWithCustomError(policyRegistry, "CallerNotClaimRegistry");
     await expect(
-      policyRegistry.connect(insurer).consumeCoverage(id, 200n),
+      policyRegistry.connect(insurer).consumeCoverage(id, 200n, 0n),
     ).to.be.revertedWithCustomError(policyRegistry, "CallerNotClaimRegistry");
 
     await policyRegistry
       .connect(admin)
       .setClaimRegistry(claimRegistry.address);
+    const submittedAt = (await policyRegistry.getPolicy(id)).startDate;
     await expect(
-      policyRegistry.connect(claimRegistry).consumeCoverage(id, 200n),
+      policyRegistry.connect(claimRegistry).consumeCoverage(id, 200n, submittedAt),
     )
       .to.emit(policyRegistry, "CoverageConsumed")
       .withArgs(id, 200n, 800n);
@@ -616,62 +617,83 @@ describe("PolicyRegistry", function () {
       await loadFixture(deployFixture);
     const id = await issuePolicy(policyRegistry, insurer, holder.address);
     await policyRegistry.connect(admin).setClaimRegistry(claimRegistry.address);
-    await policyRegistry.connect(claimRegistry).consumeCoverage(id, 600n);
+    const submittedAt = (await policyRegistry.getPolicy(id)).startDate;
+    await policyRegistry.connect(claimRegistry).consumeCoverage(id, 600n, submittedAt);
 
     await expect(
-      policyRegistry.connect(claimRegistry).consumeCoverage(id, 401n),
+      policyRegistry.connect(claimRegistry).consumeCoverage(id, 401n, submittedAt),
     )
       .to.be.revertedWithCustomError(policyRegistry, "CoverageExceeded")
       .withArgs(id, 401n, 400n);
 
-    await policyRegistry.connect(claimRegistry).consumeCoverage(id, 400n);
+    await policyRegistry.connect(claimRegistry).consumeCoverage(id, 400n, submittedAt);
     expect(await policyRegistry.remainingCoverage(id)).to.equal(0);
     await expect(
-      policyRegistry.connect(claimRegistry).consumeCoverage(id, 1n),
+      policyRegistry.connect(claimRegistry).consumeCoverage(id, 1n, submittedAt),
     )
       .to.be.revertedWithCustomError(policyRegistry, "CoverageExceeded")
       .withArgs(id, 1n, 0);
   });
 
-  it("rejects coverage consumption on inactive policies", async function () {
-    const { policyRegistry, admin, insurer, holder, claimRegistry } =
+  it("rejects coverage consumption on suspended/cancelled policies and invalid submission periods", async function () {
+    const { policyRegistry, admin, insurer, holder, claimRegistry, stranger } =
       await loadFixture(deployFixture);
     await policyRegistry.connect(admin).setClaimRegistry(claimRegistry.address);
 
     const now = await time.latest();
     const pendingId = await issuePolicy(policyRegistry, insurer, holder.address);
     const lapsedId = await issuePolicy(policyRegistry, insurer, holder.address);
-    const expiredId = await issuePolicy(policyRegistry, insurer, holder.address);
     const futureId = await issuePolicy(policyRegistry, insurer, holder.address, {
       startDate: now + 100,
       endDate: now + 200,
     });
-    const pastId = await issuePolicy(policyRegistry, insurer, holder.address);
+    const expiredId = await issuePolicy(policyRegistry, insurer, holder.address);
 
     await policyRegistry.connect(insurer).suspendPolicy(pendingId);
     await policyRegistry.connect(insurer).cancelPolicy(lapsedId);
 
-    for (const id of [pendingId, lapsedId, futureId]) {
-      await expect(
-        policyRegistry.connect(claimRegistry).consumeCoverage(id, 1n),
-      )
-        .to.be.revertedWithCustomError(policyRegistry, "PolicyInactive")
-        .withArgs(id);
-    }
+    const pendingSubmittedAt = (await policyRegistry.getPolicy(pendingId)).startDate;
+    await expect(
+      policyRegistry.connect(claimRegistry).consumeCoverage(pendingId, 1n, pendingSubmittedAt),
+    )
+      .to.be.revertedWithCustomError(policyRegistry, "PolicyNotConsumable")
+      .withArgs(pendingId, PolicyStatus.Pending);
+    const lapsedSubmittedAt = (await policyRegistry.getPolicy(lapsedId)).startDate;
+    await expect(
+      policyRegistry.connect(claimRegistry).consumeCoverage(lapsedId, 1n, lapsedSubmittedAt),
+    )
+      .to.be.revertedWithCustomError(policyRegistry, "PolicyNotConsumable")
+      .withArgs(lapsedId, PolicyStatus.Lapsed);
+
+    const future = await policyRegistry.getPolicy(futureId);
+    await expect(
+      policyRegistry.connect(claimRegistry).consumeCoverage(
+        futureId,
+        1n,
+        Number(future.startDate) - 1,
+      ),
+    )
+      .to.be.revertedWithCustomError(policyRegistry, "ClaimSubmissionOutsidePolicyPeriod")
+      .withArgs(futureId, Number(future.startDate) - 1);
+    await expect(
+      policyRegistry.connect(claimRegistry).consumeCoverage(
+        futureId,
+        1n,
+        Number(future.endDate) + 1,
+      ),
+    )
+      .to.be.revertedWithCustomError(policyRegistry, "ClaimSubmissionOutsidePolicyPeriod")
+      .withArgs(futureId, Number(future.endDate) + 1);
 
     const expired = await policyRegistry.getPolicy(expiredId);
-    const past = await policyRegistry.getPolicy(pastId);
-    const endTime = Math.max(Number(expired.endDate), Number(past.endDate)) + 1;
-    await time.increaseTo(endTime);
-    await policyRegistry.connect(insurer).markExpired(expiredId);
-
-    for (const id of [expiredId, pastId]) {
-      await expect(
-        policyRegistry.connect(claimRegistry).consumeCoverage(id, 1n),
-      )
-        .to.be.revertedWithCustomError(policyRegistry, "PolicyInactive")
-        .withArgs(id);
-    }
+    const submittedAt = Number(expired.startDate) + 1;
+    await time.increaseTo(Number(expired.endDate) + 1);
+    await policyRegistry.connect(stranger).markExpired(expiredId);
+    await expect(
+      policyRegistry.connect(claimRegistry).consumeCoverage(expiredId, 100n, submittedAt),
+    )
+      .to.emit(policyRegistry, "CoverageConsumed")
+      .withArgs(expiredId, 100n, 900n);
   });
 
   it("paginates holder policy ids with offset, limit and a hard cap", async function () {

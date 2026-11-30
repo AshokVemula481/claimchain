@@ -49,8 +49,10 @@ contract PolicyRegistry is IPolicyRegistry {
     error PolicyEnded(uint256 id);
     /// @notice Reverted when a policy is not past its end date.
     error PolicyNotExpired(uint256 id);
-    /// @notice Reverted when coverage is consumed from a non-active policy.
-    error PolicyInactive(uint256 id);
+    /// @notice Reverted when coverage is consumed from a suspended/cancelled policy or invalid period.
+    error PolicyNotConsumable(uint256 id, PolicyStatus status);
+    /// @notice Reverted when claim submission time is outside the policy period.
+    error ClaimSubmissionOutsidePolicyPeriod(uint256 id, uint256 claimSubmittedAt);
     /// @notice Reverted when a consumption amount exceeds remaining coverage.
     error CoverageExceeded(uint256 id, uint256 requested, uint256 remaining);
 
@@ -221,16 +223,27 @@ contract PolicyRegistry is IPolicyRegistry {
     /// @notice Consumes coverage after approval by the claim registry.
     /// @param id The policy id.
     /// @param amount The amount to consume.
+    /// @param claimSubmittedAt Timestamp when the claim was submitted.
     function consumeCoverage(
         uint256 id,
-        uint256 amount
+        uint256 amount,
+        uint256 claimSubmittedAt
     ) external override {
         if (msg.sender != claimRegistry) {
             revert CallerNotClaimRegistry();
         }
         Policy storage policy = _getPolicy(id);
-        if (!_isActive(policy)) {
-            revert PolicyInactive(id);
+        if (
+            policy.status == PolicyStatus.Pending ||
+            policy.status == PolicyStatus.Lapsed
+        ) {
+            revert PolicyNotConsumable(id, policy.status);
+        }
+        if (
+            claimSubmittedAt < policy.startDate ||
+            claimSubmittedAt > policy.endDate
+        ) {
+            revert ClaimSubmissionOutsidePolicyPeriod(id, claimSubmittedAt);
         }
         uint256 remaining = policy.coverageAmount - policy.coverageUsed;
         if (amount > remaining) {
