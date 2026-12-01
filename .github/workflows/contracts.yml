@@ -92,3 +92,4 @@ jobs:
           node-version: 24
           fail-on: high
           ignore-compile: true
+          slither-args: --filter-paths "node_modules|mocks"
