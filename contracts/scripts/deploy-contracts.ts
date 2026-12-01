@@ -69,11 +69,12 @@ export async function deployContracts(
   const payoutAssetAddress = configuredAsset
     ? hre.ethers.getAddress(configuredAsset)
     : undefined;
-  const demoNetworks = new Set(["hardhat", "localhost", "sepolia"]);
+  const demoNetworks = new Set(["hardhat", "localhost", "local", "sepolia"]);
+  const autoMintNetworks = new Set(["hardhat", "localhost", "local"]);
 
   if (!demoNetworks.has(network) && !payoutAssetAddress) {
     throw new Error(
-      `MockUSDC deploy is only allowed on hardhat/localhost/sepolia; set PAYOUT_ASSET_ADDRESS for ${network}`,
+      `MockUSDC deploy is only allowed on hardhat/localhost/local/sepolia; set PAYOUT_ASSET_ADDRESS for ${network}`,
     );
   }
 
@@ -113,11 +114,7 @@ export async function deployContracts(
   tx = await claimRegistryContract.setPayoutVault(payoutVault.address);
   await tx.wait();
 
-  if (
-    mockUsdc &&
-    (network === "hardhat" || network === "localhost") &&
-    admin === deployer.address
-  ) {
+  if (mockUsdc && autoMintNetworks.has(network) && admin === deployer.address) {
     const roleManagerContract = await hre.ethers.getContractAt(
       "RoleManager",
       roleManager.address,

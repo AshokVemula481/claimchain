@@ -12,6 +12,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
+    "chain:up": "node scripts/chain-up.mjs up",
+    "chain:down": "node scripts/chain-up.mjs down",
     "check": "npm run typecheck && npm run lint && npm run build"
   },
   "dependencies": {
