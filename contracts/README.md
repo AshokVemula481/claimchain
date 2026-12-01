@@ -29,6 +29,11 @@ npm run compile
 | `npm run node` | Start a local JSON-RPC chain on `http://127.0.0.1:8545`. |
 | `npm run deploy:local` | Deploy contracts to the `local` chain. |
 | `npm run deploy:hardhat` | Deploy contracts to the ephemeral in-process Hardhat chain. |
+| `npm run export:abi` | Generate typed ABI/deployment/enum modules in `src/contracts`. |
+| `npm run preflight:sepolia` | Check Sepolia chain id, deployer balance and estimated deployment gas. |
+| `npm run deploy:sepolia` | Deploy to Sepolia and write `deployments/sepolia.json`. |
+| `npm run verify:sepolia` | Verify deployed contracts on Etherscan. |
+| `npm run setup:sepolia` | Grant configured roles and optionally mint demo MockUSDC. |
 | `npm run clean` | Remove artifacts, cache and generated types. |
 | `npm run typecheck` | Type-check the contract package only. |
 
@@ -173,9 +178,41 @@ Copy `.env.example` to `.env` and fill in values only for the network you use:
 - `SEPOLIA_RPC_URL`: JSON-RPC endpoint for Sepolia.
 - `DEPLOYER_PRIVATE_KEY`: private key of the deployment wallet.
 - `ETHERSCAN_API_KEY`: Etherscan API key used by `hardhat verify`.
+- `ADMIN_ADDRESS`: initial `RoleManager` admin; defaults to the deployer.
+- `PAYOUT_ASSET_ADDRESS`: external payout asset; when omitted, MockUSDC is deployed.
+- `INSURER_ADDRESSES`, `VERIFIER_ADDRESSES`: comma-separated addresses for `setup:sepolia`.
+- `MINT_TO`: comma-separated addresses for optional demo MockUSDC minting.
 
 `.env` is gitignored in both the repository root and this package. Configuration
 variables are lazy, so local commands do not require Sepolia values.
+
+## Deploying to Sepolia
+
+Use a throwaway wallet with a small amount of test ETH from a Sepolia faucet.
+Set `SEPOLIA_RPC_URL`, `DEPLOYER_PRIVATE_KEY` and `ETHERSCAN_API_KEY` in
+`contracts/.env`. Optionally set `ADMIN_ADDRESS` (defaults to the deployer) and
+`PAYOUT_ASSET_ADDRESS` to reuse an existing asset instead of deploying MockUSDC.
+Never commit `.env` or any private key.
+
+Run the commands in this order:
+
+```bash
+npm run compile
+npm run preflight:sepolia
+npm run deploy:sepolia
+npm run verify:sepolia
+INSURER_ADDRESSES=0x...,0x... VERIFIER_ADDRESSES=0x... MINT_TO=0x... npm run setup:sepolia
+npm run export:abi
+```
+
+`preflight:sepolia` prints the deployer address, ETH balance, admin address and
+estimated deployment gas; it refuses to continue without an RPC URL/key or when
+the balance is too low. `deploy:sepolia` writes `deployments/sepolia.json` with
+chain id, addresses, transaction hashes, block numbers, constructor arguments
+and timestamp. `verify:sepolia` reuses those constructor arguments and tolerates
+already-verified contracts. `setup:sepolia` skips roles that are already
+granted. The export script reads `deployments/sepolia.json` when it exists, so
+re-run `npm run export:abi` and commit `src/contracts` after deployment.
 
 ## Security
 

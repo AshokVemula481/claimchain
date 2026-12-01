@@ -4,10 +4,12 @@ on:
   push:
     paths:
       - "contracts/**"
+      - "src/contracts/**"
       - ".github/workflows/contracts.yml"
   pull_request:
     paths:
       - "contracts/**"
+      - "src/contracts/**"
       - ".github/workflows/contracts.yml"
 
 permissions:
@@ -35,6 +37,12 @@ jobs:
 
       - name: Compile
         run: npm run compile
+
+      - name: Export ABI and check for drift
+        working-directory: .
+        run: |
+          npm --prefix contracts run export:abi
+          git diff --exit-code -- src/contracts
 
       - name: Typecheck
         run: npm run typecheck

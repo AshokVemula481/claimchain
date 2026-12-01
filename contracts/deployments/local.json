@@ -1,0 +1,70 @@
+{
+  "network": "local",
+  "chainId": 31337,
+  "deployer": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+  "admin": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+  "timestamp": "2026-12-01T08:02:38.456Z",
+  "addresses": {
+    "RoleManager": "0x5FbDB2315678afecb367f032d93F642f64180aa3",
+    "PolicyRegistry": "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512",
+    "ClaimRegistry": "0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0",
+    "MockUSDC": "0xDc64a140Aa3E981100a9becA4E685f962f0cF6C9",
+    "PayoutVault": "0x5FC8d32690cc91D4c39d9d3abcBD16989F875707",
+    "PayoutAsset": "0xDc64a140Aa3E981100a9becA4E685f962f0cF6C9"
+  },
+  "contracts": {
+    "RoleManager": {
+      "address": "0x5FbDB2315678afecb367f032d93F642f64180aa3",
+      "transactionHash": "0xaadeeca8a2fe3946aa57a4032038cfdef36494ff6d3b4fae2c45b9e0eed9f092",
+      "blockNumber": 1,
+      "constructorArguments": [
+        "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
+      ]
+    },
+    "PolicyRegistry": {
+      "address": "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512",
+      "transactionHash": "0x8e8acbbf6a157da36f116b8fa58d42a0fae0e52b3648821ce65a7548c63502ff",
+      "blockNumber": 2,
+      "constructorArguments": [
+        "0x5FbDB2315678afecb367f032d93F642f64180aa3"
+      ],
+      "roleManager": "0x5FbDB2315678afecb367f032d93F642f64180aa3",
+      "claimRegistry": "0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0"
+    },
+    "ClaimRegistry": {
+      "address": "0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0",
+      "transactionHash": "0x67736af768a1671e7ed9f21d78f56d4e10f3847f24ce30806a3da3d18eeef104",
+      "blockNumber": 3,
+      "constructorArguments": [
+        "0x5FbDB2315678afecb367f032d93F642f64180aa3",
+        "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512"
+      ],
+      "roleManager": "0x5FbDB2315678afecb367f032d93F642f64180aa3",
+      "policyRegistry": "0xe7f1725E7734CE288F8367e1Bb143E90bb3F0512",
+      "payoutVault": "0x5FC8d32690cc91D4c39d9d3abcBD16989F875707"
+    },
+    "MockUSDC": {
+      "address": "0xDc64a140Aa3E981100a9becA4E685f962f0cF6C9",
+      "transactionHash": "0x6a9c4a8c267165a968568527e47d7dc3377b5e5170f3a2124f1da1e92e079079",
+      "blockNumber": 5,
+      "constructorArguments": [
+        "0x5FbDB2315678afecb367f032d93F642f64180aa3"
+      ],
+      "roleManager": "0x5FbDB2315678afecb367f032d93F642f64180aa3"
+    },
+    "PayoutVault": {
+      "address": "0x5FC8d32690cc91D4c39d9d3abcBD16989F875707",
+      "transactionHash": "0x67093b70ba03e1478793e5debcc7bdc9b0bdadb4495342b228de1d334ea2e180",
+      "blockNumber": 6,
+      "constructorArguments": [
+        "0x5FbDB2315678afecb367f032d93F642f64180aa3",
+        "0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0",
+        "0xDc64a140Aa3E981100a9becA4E685f962f0cF6C9"
+      ],
+      "roleManager": "0x5FbDB2315678afecb367f032d93F642f64180aa3",
+      "claimRegistry": "0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0",
+      "asset": "0xDc64a140Aa3E981100a9becA4E685f962f0cF6C9"
+    }
+  },
+  "deployedAt": "2026-12-01T08:02:38.456Z"
+}

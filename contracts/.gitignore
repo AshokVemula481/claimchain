@@ -10,4 +10,5 @@ typechain-types/
 types/
 deployments/*
 !deployments/.gitkeep
+!deployments/local.json
 !deployments/sepolia.json
