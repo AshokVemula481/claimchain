@@ -117,4 +117,30 @@ notifications). The in-memory DB is mutable at runtime — submitting a claim, a
 settling a payout updates the “chain” live, so dashboards, audit trail and detail pages reflect
 your actions immediately. A page refresh resets everything to seed state.
 
-Deleting `.next` or tweaking the seed is safe; there is no real chain interaction in this build.
+Deleting `.next` or tweaking the seed is safe; mock mode uses no real chain interaction.
+
+## Read-only chain mode (Phase 6C)
+
+The service layer can load real reads from the local Hardhat deployment while keeping the demo's
+mock data as the default. Chain mode never writes to contracts yet: write methods return
+`ServiceError` with code `NOT_AVAILABLE` until Phase 6E.
+
+```bash
+npm run chain:up   # start Hardhat, deploy, seed and export ABIs
+```
+
+Create `.env.local` with:
+
+```bash
+NEXT_PUBLIC_DATA_SOURCE=chain
+NEXT_PUBLIC_CHAIN_ID=31337
+NEXT_PUBLIC_RPC_URL=http://127.0.0.1:8545
+```
+
+Then run `npm run dev` as usual. Policies, claims, users, payouts and audit events are read from the
+contracts; off-chain display-only fields (descriptions, locations, deductibles) are kept in
+`localStorage` under a key scoped to the chain ID and the deployment's block-1 hash. The UI falls
+back to mock data when `NEXT_PUBLIC_DATA_SOURCE` is unset or set to `mock`.
+
+Stop the local node with `npm run chain:down`. Run `npm run verify:local` from `contracts/` (or
+`npm --prefix contracts run verify:local`) to re-check the deployed seed state.
