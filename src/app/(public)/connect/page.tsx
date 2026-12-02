@@ -3,6 +3,7 @@ import { ArrowLeft, BadgeCheck, Blocks, ShieldCheck } from "lucide-react";
 import { WalletConnectors } from "@/components/common/wallet-connectors";
 import { Logo } from "@/components/layout/logo";
 import { APP_CONFIG } from "@/lib/constants";
+import { getChainId, isChainMode } from "@/lib/chain/config";
 
 export const metadata = { title: "Connect Wallet" };
 
@@ -13,6 +14,8 @@ const PERKS = [
 ];
 
 export default function ConnectPage() {
+  const chainMode = isChainMode();
+
   return (
     <div className="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden px-4 py-24">
       <div className="absolute inset-0 bg-grid [mask-image:radial-gradient(60%_60%_at_50%_40%,black,transparent)]" />
@@ -43,15 +46,20 @@ export default function ConnectPage() {
             ))}
           </ul>
           <p className="text-xs text-white/60">
-            {APP_CONFIG.chainName} · Chain ID {APP_CONFIG.chainId}
+            {chainMode ? "Hardhat Local" : APP_CONFIG.chainName} · Chain ID{" "}
+            {chainMode ? getChainId() : APP_CONFIG.chainId}
           </p>
         </div>
 
         <div className="p-8">
           <div className="mb-6">
-            <h2 className="font-display text-lg font-semibold text-foreground">Connect a wallet</h2>
+            <h2 className="font-display text-lg font-semibold text-foreground">
+              {chainMode ? "Connect a local dev account" : "Connect a wallet"}
+            </h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Choose a provider to continue. This is a simulation for demo purposes.
+              {chainMode
+                ? "Choose one of the four Hardhat accounts. The role is detected from RoleManager on chain 31337."
+                : "Choose a provider to continue. This is a simulation for demo purposes."}
             </p>
           </div>
           <WalletConnectors redirectTo="/customer/dashboard" />

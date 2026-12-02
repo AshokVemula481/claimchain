@@ -1,7 +1,6 @@
 "use client";
 
 import { Wallet } from "lucide-react";
-import { useSessionStore } from "@/store/session";
 import { useUIStore } from "@/store/ui";
 import {
   Dialog,
@@ -14,7 +13,6 @@ import { WalletConnectors } from "@/components/common/wallet-connectors";
 
 export function ConnectWalletModal() {
   const { connectModalOpen, setConnectModalOpen } = useUIStore();
-  const { setRole } = useSessionStore();
 
   return (
     <Dialog open={connectModalOpen} onOpenChange={setConnectModalOpen}>
@@ -33,10 +31,7 @@ export function ConnectWalletModal() {
         <WalletConnectors
           showAttemptLater
           redirectTo="/customer/dashboard"
-          onConnected={async () => {
-            await setRole("customer");
-            setConnectModalOpen(false);
-          }}
+          onConnected={() => setConnectModalOpen(false)}
         />
       </DialogContent>
     </Dialog>

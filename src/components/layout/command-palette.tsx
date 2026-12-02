@@ -26,7 +26,7 @@ const ROLES = ["customer", "verifier", "insurer", "admin"] as const;
 export function CommandPalette() {
   const router = useRouter();
   const { commandOpen, setCommandOpen, toggleCommand } = useUIStore();
-  const { role, setRole } = useSessionStore();
+  const { role, switchRole } = useSessionStore();
   const { setTheme, resolvedTheme } = useTheme();
   const [claims, setClaims] = useState<Claim[]>([]);
   const [policies, setPolicies] = useState<Policy[]>([]);
@@ -162,8 +162,8 @@ export function CommandPalette() {
               value={`action switch role ${ROLE_CONFIG[r].label}`}
               onSelect={() =>
                 run(async () => {
-                  await setRole(r);
-                  router.push(ROLE_CONFIG[r].home);
+                  const applied = await switchRole(r);
+                  router.push(ROLE_CONFIG[applied].home);
                 })
               }
             >

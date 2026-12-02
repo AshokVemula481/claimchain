@@ -27,7 +27,7 @@ export type PayoutStatus = "pending" | "processing" | "paid" | "failed";
 
 export type AuditStatus = "confirmed" | "pending" | "failed";
 
-export type WalletProvider = "metamask" | "walletconnect" | "coinbase";
+export type WalletProvider = "metamask" | "walletconnect" | "coinbase" | "dev";
 
 export interface Wallet {
   address: string;
@@ -36,6 +36,10 @@ export interface Wallet {
   balanceEth: number;
   provider: WalletProvider;
   connectedAt: string;
+  /** Local dev account id. Never contains key material. */
+  accountId?: string;
+  /** Role detected from RoleManager for a dev account. */
+  role?: Role;
 }
 
 export interface User {

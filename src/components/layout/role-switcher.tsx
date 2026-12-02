@@ -21,18 +21,24 @@ const ROLES: Role[] = ["customer", "verifier", "insurer", "admin"];
 
 export function RoleSwitcher({ compact = false }: { compact?: boolean }) {
   const router = useRouter();
-  const { role, setRole } = useSessionStore();
+  const { role, switchRole } = useSessionStore();
 
   const onSelect = async (next: Role) => {
     if (next === role) {
       router.push(ROLE_CONFIG[next].home);
       return;
     }
-    await setRole(next);
-    toast.success(`Switched to ${ROLE_CONFIG[next].label}`, {
-      description: ROLE_CONFIG[next].description,
-    });
-    router.push(ROLE_CONFIG[next].home);
+    try {
+      const applied = await switchRole(next);
+      toast.success(`Switched to ${ROLE_CONFIG[applied].label}`, {
+        description: ROLE_CONFIG[applied].description,
+      });
+      router.push(ROLE_CONFIG[applied].home);
+    } catch (error) {
+      toast.error("Could not switch role", {
+        description: error instanceof Error ? error.message : "Run npm run chain:up and try again.",
+      });
+    }
   };
 
   return (

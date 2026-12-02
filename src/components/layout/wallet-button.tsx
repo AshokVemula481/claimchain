@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import { ChevronDown, Copy, LogOut, Wallet, ExternalLink } from "lucide-react";
 import { toast } from "sonner";
 import { truncateAddress } from "@/lib/format";
@@ -19,9 +20,14 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 export function WalletButton() {
-  const { wallet, isConnecting, disconnect } = useSessionStore();
+  const { wallet, isConnecting, disconnect, refreshBalance } = useSessionStore();
   const { setConnectModalOpen } = useUIStore();
   const { copy } = useCopyToClipboard();
+  const walletAddress = wallet?.address;
+
+  useEffect(() => {
+    if (walletAddress) void refreshBalance();
+  }, [walletAddress, refreshBalance]);
 
   if (!wallet) {
     return (
@@ -38,6 +44,8 @@ export function WalletButton() {
       </Button>
     );
   }
+
+  const addressUrl = walletService.addressUrl(wallet.address);
 
   return (
     <DropdownMenu>
@@ -58,7 +66,7 @@ export function WalletButton() {
             {truncateAddress(wallet.address, 10, 6)}
           </p>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            {wallet.network} · {wallet.balanceEth.toFixed(3)} {APP_CONFIG.nativeCurrency}
+            {wallet.network} · {wallet.balanceEth.toFixed(4)} {APP_CONFIG.nativeCurrency}
           </p>
         </div>
         <DropdownMenuSeparator />
@@ -71,11 +79,17 @@ export function WalletButton() {
           <Copy />
           Copy address
         </DropdownMenuItem>
-        <DropdownMenuItem asChild>
-          <a href={walletService.addressUrl(wallet.address)} target="_blank" rel="noreferrer">
-            <ExternalLink />
-            View on explorer
-          </a>
+        {addressUrl && (
+          <DropdownMenuItem asChild>
+            <a href={addressUrl} target="_blank" rel="noreferrer">
+              <ExternalLink />
+              View on explorer
+            </a>
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuItem onClick={() => void refreshBalance()}>
+          <Wallet />
+          Refresh balance
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem
