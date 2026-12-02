@@ -5,8 +5,22 @@ const FRIENDLY_MESSAGES: Record<string, string> = {
   DuplicateDocumentInCall: "The same document was attached more than once.",
   ClaimNotFound: "That claim does not exist on-chain.",
   PolicyNotFound: "That policy does not exist on-chain.",
-  InvalidStatusTransition: "This action is not valid for the claim's current status.",
+  InvalidStatusTransition: "This action is not valid for the current status.",
+  CallerNotAdmin: "Only an admin can perform this action.",
+  CallerNotInsurer: "Only an authorised insurer can perform this action.",
+  CallerNotIssuerOrAdmin: "Only the issuing insurer or an admin can change this policy.",
+  CallerNotClaimant: "Only the claimant can perform this action.",
+  CallerNotHolder: "Only the policy holder can perform this action.",
+  CallerNotVerifier: "Only an authorised verifier can perform this action.",
+  CallerNotAssignedVerifier: "Only the assigned verifier can perform this action.",
+  CallerNotAuthorizedForInfoRequest: "You are not authorised to request more information.",
+  CallerNotInsurerOrAdmin: "Only an insurer or admin can perform this action.",
+  AccessControlUnauthorizedAccount: "This account does not have permission for that action.",
   VerifierRoleRequired: "Only an authorised verifier can perform this action.",
+  PolicyNotExpired: "The policy cannot be marked expired before its end date.",
+  InvalidPolicyPeriod: "The policy end date must be after its start date.",
+  ZeroCoverageAmount: "The coverage amount must be greater than zero.",
+  ZeroTermsHash: "The policy terms could not be hashed. Please try again.",
   ConflictOfInterest: "The claimant cannot act as the verifier for their own claim.",
   PolicyInactive: "The policy is not active for this action.",
   PolicyEnded: "The policy cover period has ended.",
@@ -40,6 +54,7 @@ const CODE_BY_ERROR: Record<string, string> = {
   PolicyInactive: "INVALID_STATUS",
   PolicyEnded: "INVALID_STATUS",
   PolicyAlreadyEnded: "INVALID_STATUS",
+  PolicyNotExpired: "INVALID_STATUS",
   ClaimSubmissionOutsidePolicyPeriod: "INVALID_STATUS",
   CallerNotAdmin: "UNAUTHORIZED",
   CallerNotInsurer: "UNAUTHORIZED",
@@ -63,6 +78,9 @@ const CODE_BY_ERROR: Record<string, string> = {
   InvalidConfidence: "INVALID_INPUT",
   InvalidDocumentCount: "INVALID_INPUT",
   TotalDocumentsExceeded: "INVALID_INPUT",
+  InvalidPolicyPeriod: "INVALID_INPUT",
+  ZeroCoverageAmount: "INVALID_INPUT",
+  ZeroTermsHash: "INVALID_INPUT",
   USER_REJECTED: "USER_REJECTED",
 };
 
@@ -113,6 +131,15 @@ function knownErrorName(strings: string[]): string | undefined {
 
 export function mapChainError(error: unknown): ServiceError {
   if (error instanceof ServiceError) return error;
+
+  if (
+    error &&
+    typeof error === "object" &&
+    "code" in error &&
+    (error as { code?: unknown }).code === "ACTION_REJECTED"
+  ) {
+    return new ServiceError(FRIENDLY_MESSAGES.USER_REJECTED, "USER_REJECTED");
+  }
 
   const strings = collectStrings(error);
   const haystack = strings.join(" ").toUpperCase();

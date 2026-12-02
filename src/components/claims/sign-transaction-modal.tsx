@@ -7,6 +7,7 @@ import { ArrowRight, CheckCircle2, Fuel, Loader2, Wallet, XCircle } from "lucide
 import { walletService } from "@/services";
 import { APP_CONFIG } from "@/lib/constants";
 import { formatEth, truncateHash } from "@/lib/format";
+import type { TxResult } from "@/lib/chain/tx";
 import { CopyButton } from "@/components/common/copy-button";
 import {
   Dialog,
@@ -19,12 +20,21 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 
-type Phase = "confirm" | "signing" | "success" | "error";
+type Phase = "confirm" | "signing" | "waiting" | "submitted" | "success" | "error";
 
 export interface SignResult {
   href: string;
   label: string;
 }
+
+export interface SignWriteResult {
+  receipt: TxResult;
+  committed?: SignResult;
+}
+
+export type SignWrite = (hooks: {
+  onSubmitted: (txHash: string) => void;
+}) => Promise<SignWriteResult>;
 
 export function SignTransactionModal({
   open,
@@ -33,6 +43,7 @@ export function SignTransactionModal({
   valueEth,
   description,
   onCommitted,
+  write,
   allowFailSimulation = true,
   confirmLabel = "Sign & confirm",
 }: {
@@ -41,7 +52,8 @@ export function SignTransactionModal({
   to: string;
   valueEth: number;
   description: string;
-  onCommitted: (txHash: string) => Promise<SignResult | void>;
+  onCommitted?: (txHash: string) => Promise<SignResult | void>;
+  write?: SignWrite;
   allowFailSimulation?: boolean;
   confirmLabel?: string;
 }) {
@@ -70,16 +82,27 @@ export function SignTransactionModal({
   };
 
   const handleSign = async () => {
-    setPhase("signing");
+    setPhase(write ? "waiting" : "signing");
     setError(null);
     try {
-      const signed = await walletService.signTransaction(
-        { to, valueEth, description },
-        simulateFailure,
-      );
-      const committed = await onCommitted(signed.txHash);
-      setResult(signed);
-      setSignResult(committed ?? null);
+      if (write) {
+        const outcome = await write({
+          onSubmitted: (txHash) => {
+            setResult({ txHash, blockNumber: 0, gasUsed: 0 });
+            setPhase("submitted");
+          },
+        });
+        setResult(outcome.receipt);
+        setSignResult(outcome.committed ?? null);
+      } else {
+        const signed = await walletService.signTransaction(
+          { to, valueEth, description },
+          simulateFailure,
+        );
+        const committed = await onCommitted?.(signed.txHash);
+        setResult(signed);
+        setSignResult(committed ?? null);
+      }
       setPhase("success");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Transaction failed. Please try again.");
@@ -104,8 +127,9 @@ export function SignTransactionModal({
                 </div>
                 <DialogTitle>Confirm transaction</DialogTitle>
                 <DialogDescription>
-                  Review and sign this transaction in your wallet. This demo simulates the
-                  signature.
+                  {write
+                    ? "Review this transaction. The connected dev wallet signs it and sends it to Hardhat Local."
+                    : "Review and sign this transaction in your wallet. This demo simulates the signature."}
                 </DialogDescription>
               </DialogHeader>
 
@@ -137,7 +161,7 @@ export function SignTransactionModal({
                 </div>
               </div>
 
-              {allowFailSimulation && (
+              {allowFailSimulation && !write && (
                 <div className="mb-4 flex items-center justify-between rounded-xl border border-border p-3">
                   <Label htmlFor="simulate-fail" className="text-xs text-muted-foreground">
                     Simulate a rejected signature
@@ -184,6 +208,58 @@ export function SignTransactionModal({
             </motion.div>
           )}
 
+          {phase === "waiting" && (
+            <motion.div
+              key="waiting"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="flex flex-col items-center gap-4 py-10 text-center"
+            >
+              <span className="relative flex h-16 w-16 items-center justify-center">
+                <span className="absolute inset-0 animate-ping rounded-full bg-primary/20" />
+                <span className="relative flex h-16 w-16 items-center justify-center rounded-full gradient-primary text-white">
+                  <Loader2 className="h-7 w-7 animate-spin" />
+                </span>
+              </span>
+              <div>
+                <p className="font-display text-base font-semibold">Sending transaction</p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Signing with the connected dev wallet…
+                </p>
+              </div>
+            </motion.div>
+          )}
+
+          {phase === "submitted" && result && (
+            <motion.div
+              key="submitted"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="flex flex-col items-center gap-4 py-8 text-center"
+            >
+              <span className="relative flex h-16 w-16 items-center justify-center">
+                <span className="absolute inset-0 animate-ping rounded-full bg-primary/20" />
+                <span className="relative flex h-16 w-16 items-center justify-center rounded-full gradient-primary text-white">
+                  <Loader2 className="h-7 w-7 animate-spin" />
+                </span>
+              </span>
+              <div>
+                <p className="font-display text-base font-semibold">Transaction submitted</p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Waiting for the transaction to be mined…
+                </p>
+              </div>
+              <div className="flex w-full items-center justify-between gap-2 rounded-xl border border-border bg-secondary/30 p-3 text-xs">
+                <span className="truncate font-mono text-muted-foreground">
+                  {truncateHash(result.txHash, 14, 10)}
+                </span>
+                <CopyButton value={result.txHash} label="Copy tx hash" />
+              </div>
+            </motion.div>
+          )}
+
           {phase === "success" && result && (
             <motion.div
               key="success"
@@ -211,8 +287,12 @@ export function SignTransactionModal({
                 variant="gradient"
                 className="w-full"
                 onClick={() => {
-                  if (signResult) router.push(signResult.href);
-                  else handleOpenChange(false);
+                  if (signResult) {
+                    router.push(signResult.href);
+                    if (write) handleOpenChange(false);
+                  } else {
+                    handleOpenChange(false);
+                  }
                 }}
               >
                 {signResult?.label ?? "Done"}

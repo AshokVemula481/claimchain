@@ -59,6 +59,61 @@ export function createStatusNotification(claim: Claim, status: ClaimStatus): voi
   });
 }
 
+export type PolicyNotificationAction =
+  "issued" | "suspended" | "reactivated" | "cancelled" | "expired";
+
+const POLICY_NOTIFICATIONS: Record<
+  PolicyNotificationAction,
+  { title: string; message: string; type: Notification["type"] }
+> = {
+  issued: {
+    title: "Policy issued",
+    message: "is now active and anchored on-chain.",
+    type: "success",
+  },
+  suspended: {
+    title: "Policy suspended",
+    message: "has been suspended by your insurer.",
+    type: "warning",
+  },
+  reactivated: {
+    title: "Policy reactivated",
+    message: "is active again and covers new claims.",
+    type: "success",
+  },
+  cancelled: {
+    title: "Policy cancelled",
+    message: "has been cancelled by your insurer.",
+    type: "error",
+  },
+  expired: {
+    title: "Policy expired",
+    message: "has passed its cover end date.",
+    type: "info",
+  },
+};
+
+export function createPolicyNotification(input: {
+  id: string;
+  policyNumber: string;
+  customerId: string;
+  action: PolicyNotificationAction;
+}): void {
+  if (!useUIStore.getState().settings.autoNotifyCustomers) return;
+  const meta = POLICY_NOTIFICATIONS[input.action];
+  db.notifications.unshift({
+    id: mockId("ntf"),
+    title: meta.title,
+    message: `${input.policyNumber} ${meta.message}`,
+    type: meta.type,
+    read: false,
+    createdAt: new Date().toISOString(),
+    href: `/customer/policies/${input.id}`,
+    customerId: input.customerId,
+  });
+  persistDb();
+}
+
 /**
  * Notification service — mock implementation.
  *

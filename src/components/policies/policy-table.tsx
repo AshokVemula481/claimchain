@@ -4,6 +4,8 @@ import { useMemo, useState } from "react";
 import { MoreHorizontal, Search, WalletCards } from "lucide-react";
 import type { Policy, PolicyStatus, PolicyType } from "@/types";
 import { POLICY_STATUS_CONFIG, POLICY_TYPE_CONFIG } from "@/lib/constants";
+import { isChainMode } from "@/lib/chain/config";
+import { availablePolicyStatusActions } from "@/lib/chain/policyWriteRules";
 import { formatCurrency, formatDate } from "@/lib/format";
 import { PolicyStatusBadge } from "@/components/common/status-badge";
 import { EmptyState } from "@/components/common/empty-state";
@@ -53,6 +55,13 @@ const STATUS_OPTIONS: { value: PolicyStatus | "all"; label: string }[] = [
 ];
 
 const STATUS_ACTIONS: PolicyStatus[] = ["active", "pending", "expired", "lapsed"];
+
+function statusActionsFor(policy: Policy): PolicyStatus[] {
+  if (isChainMode()) {
+    return availablePolicyStatusActions(policy.status, policy.endDate);
+  }
+  return STATUS_ACTIONS;
+}
 
 export function PolicyTable({
   policies,
@@ -196,7 +205,7 @@ export function PolicyTable({
                   <TableCell>
                     <PolicyStatusBadge status={policy.status} />
                   </TableCell>
-                  {onStatusChange && (
+                  {onStatusChange && statusActionsFor(policy).length > 0 && (
                     <TableCell>
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
@@ -211,7 +220,7 @@ export function PolicyTable({
                         <DropdownMenuContent align="end">
                           <DropdownMenuLabel>Set status</DropdownMenuLabel>
                           <DropdownMenuSeparator />
-                          {STATUS_ACTIONS.map((next) => (
+                          {statusActionsFor(policy).map((next) => (
                             <DropdownMenuItem
                               key={next}
                               disabled={policy.status === next}

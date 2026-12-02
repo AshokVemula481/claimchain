@@ -3,9 +3,16 @@
 import { useState } from "react";
 import { Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
-import type { Policy, PolicyType, User } from "@/types";
+import type { Policy, PolicyDraft, PolicyType, User } from "@/types";
 import { policyService } from "@/services";
 import { POLICY_TYPE_CONFIG } from "@/lib/constants";
+import { isChainMode } from "@/lib/chain/config";
+import {
+  createPolicyOnChain,
+  policyRegistryAddress,
+  type PolicyWriteHooks,
+} from "@/lib/chain/policyWrites";
+import { SignTransactionModal, type SignWrite } from "@/components/claims/sign-transaction-modal";
 import {
   Dialog,
   DialogContent,
@@ -62,6 +69,9 @@ export function IssuePolicyDialog({
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<FormState>(EMPTY);
   const [submitting, setSubmitting] = useState(false);
+  const [signOpen, setSignOpen] = useState(false);
+  const [pendingDraft, setPendingDraft] = useState<PolicyDraft | null>(null);
+  const chainMode = isChainMode();
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -81,18 +91,27 @@ export function IssuePolicyDialog({
       return toast.error("End date must be after the start date");
     }
 
+    const draft: PolicyDraft = {
+      customerId: form.customerId,
+      type: form.type,
+      coverageAmount: coverage,
+      premium,
+      deductible,
+      startDate: form.startDate,
+      endDate: form.endDate,
+      assetDescription: form.assetDescription.trim(),
+    };
+
+    if (chainMode) {
+      setPendingDraft(draft);
+      setOpen(false);
+      setSignOpen(true);
+      return;
+    }
+
     setSubmitting(true);
     try {
-      const policy = await policyService.create({
-        customerId: form.customerId,
-        type: form.type,
-        coverageAmount: coverage,
-        premium,
-        deductible,
-        startDate: form.startDate,
-        endDate: form.endDate,
-        assetDescription: form.assetDescription.trim(),
-      });
+      const policy = await policyService.create(draft);
       onCreated(policy);
       toast.success("Policy issued", { description: `${policy.policyNumber} created as pending.` });
       reset();
@@ -104,139 +123,177 @@ export function IssuePolicyDialog({
     }
   };
 
+  const handleChainWrite: SignWrite = async ({ onSubmitted }) => {
+    if (!pendingDraft) throw new Error("No policy draft is ready.");
+    const hooks: PolicyWriteHooks = { onSubmitted };
+    const { policy, receipt } = await createPolicyOnChain(pendingDraft, hooks);
+    onCreated(policy);
+    toast.success("Policy issued", {
+      description: `${policy.policyNumber} is active on-chain.`,
+    });
+    return {
+      receipt,
+      committed: { href: "/insurer/policies", label: "View policies" },
+    };
+  };
+
+  const selectedCustomer = customers.find((customer) => customer.id === form.customerId);
+
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (!next) reset();
-      }}
-    >
-      <DialogTrigger asChild>
-        <Button variant="gradient">
-          <Plus />
-          Issue policy
-        </Button>
-      </DialogTrigger>
-      <DialogContent className="max-w-xl">
-        <DialogHeader>
-          <DialogTitle>Issue a new policy</DialogTitle>
-          <DialogDescription>
-            Draft a policy for a customer. It is created as pending until activated on-chain.
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-2 sm:col-span-2">
-            <Label htmlFor="policy-customer">Customer</Label>
-            <Select value={form.customerId} onValueChange={(v) => set("customerId", v)}>
-              <SelectTrigger id="policy-customer">
-                <SelectValue placeholder="Select a customer" />
-              </SelectTrigger>
-              <SelectContent>
-                {customers.map((customer) => (
-                  <SelectItem key={customer.id} value={customer.id}>
-                    {customer.name} · {customer.email}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="policy-type">Policy type</Label>
-            <Select value={form.type} onValueChange={(v) => set("type", v as PolicyType)}>
-              <SelectTrigger id="policy-type">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {(Object.keys(POLICY_TYPE_CONFIG) as PolicyType[]).map((type) => (
-                  <SelectItem key={type} value={type}>
-                    {POLICY_TYPE_CONFIG[type].label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="policy-coverage">Coverage amount (USD)</Label>
-            <Input
-              id="policy-coverage"
-              type="number"
-              min={0}
-              value={form.coverageAmount}
-              onChange={(e) => set("coverageAmount", e.target.value)}
-              placeholder="100000"
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="policy-premium">Annual premium (USD)</Label>
-            <Input
-              id="policy-premium"
-              type="number"
-              min={0}
-              value={form.premium}
-              onChange={(e) => set("premium", e.target.value)}
-              placeholder="1200"
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="policy-deductible">Deductible (USD)</Label>
-            <Input
-              id="policy-deductible"
-              type="number"
-              min={0}
-              value={form.deductible}
-              onChange={(e) => set("deductible", e.target.value)}
-              placeholder="500"
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="policy-start">Start date</Label>
-            <Input
-              id="policy-start"
-              type="date"
-              value={form.startDate}
-              onChange={(e) => set("startDate", e.target.value)}
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="policy-end">End date</Label>
-            <Input
-              id="policy-end"
-              type="date"
-              value={form.endDate}
-              onChange={(e) => set("endDate", e.target.value)}
-            />
-          </div>
-
-          <div className="space-y-2 sm:col-span-2">
-            <Label htmlFor="policy-asset">Insured asset / subject matter</Label>
-            <Textarea
-              id="policy-asset"
-              rows={2}
-              value={form.assetDescription}
-              onChange={(e) => set("assetDescription", e.target.value)}
-              placeholder="e.g. Comprehensive cover for a 2023 Toyota RAV4, VIN …"
-            />
-          </div>
-        </div>
-
-        <DialogFooter>
-          <Button variant="ghost" onClick={() => setOpen(false)}>
-            Cancel
-          </Button>
-          <Button variant="gradient" onClick={handleSubmit} disabled={submitting}>
-            {submitting ? <Loader2 className="animate-spin" /> : <Plus />}
+    <>
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (!next) reset();
+        }}
+      >
+        <DialogTrigger asChild>
+          <Button variant="gradient">
+            <Plus />
             Issue policy
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </DialogTrigger>
+        <DialogContent className="max-w-xl">
+          <DialogHeader>
+            <DialogTitle>Issue a new policy</DialogTitle>
+            <DialogDescription>
+              {chainMode
+                ? "Draft a policy for a customer. It is issued and active on-chain immediately."
+                : "Draft a policy for a customer. It is created as pending until activated on-chain."}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2 sm:col-span-2">
+              <Label htmlFor="policy-customer">Customer</Label>
+              <Select value={form.customerId} onValueChange={(v) => set("customerId", v)}>
+                <SelectTrigger id="policy-customer">
+                  <SelectValue placeholder="Select a customer" />
+                </SelectTrigger>
+                <SelectContent>
+                  {customers.map((customer) => (
+                    <SelectItem key={customer.id} value={customer.id}>
+                      {customer.name} · {customer.email}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="policy-type">Policy type</Label>
+              <Select value={form.type} onValueChange={(v) => set("type", v as PolicyType)}>
+                <SelectTrigger id="policy-type">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {(Object.keys(POLICY_TYPE_CONFIG) as PolicyType[]).map((type) => (
+                    <SelectItem key={type} value={type}>
+                      {POLICY_TYPE_CONFIG[type].label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="policy-coverage">Coverage amount (USD)</Label>
+              <Input
+                id="policy-coverage"
+                type="number"
+                min={0}
+                value={form.coverageAmount}
+                onChange={(e) => set("coverageAmount", e.target.value)}
+                placeholder="100000"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="policy-premium">Annual premium (USD)</Label>
+              <Input
+                id="policy-premium"
+                type="number"
+                min={0}
+                value={form.premium}
+                onChange={(e) => set("premium", e.target.value)}
+                placeholder="1200"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="policy-deductible">Deductible (USD)</Label>
+              <Input
+                id="policy-deductible"
+                type="number"
+                min={0}
+                value={form.deductible}
+                onChange={(e) => set("deductible", e.target.value)}
+                placeholder="500"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="policy-start">Start date</Label>
+              <Input
+                id="policy-start"
+                type="date"
+                value={form.startDate}
+                onChange={(e) => set("startDate", e.target.value)}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="policy-end">End date</Label>
+              <Input
+                id="policy-end"
+                type="date"
+                value={form.endDate}
+                onChange={(e) => set("endDate", e.target.value)}
+              />
+            </div>
+
+            <div className="space-y-2 sm:col-span-2">
+              <Label htmlFor="policy-asset">Insured asset / subject matter</Label>
+              <Textarea
+                id="policy-asset"
+                rows={2}
+                value={form.assetDescription}
+                onChange={(e) => set("assetDescription", e.target.value)}
+                placeholder="e.g. Comprehensive cover for a 2023 Toyota RAV4, VIN …"
+              />
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+            <Button variant="gradient" onClick={handleSubmit} disabled={submitting}>
+              {submitting ? <Loader2 className="animate-spin" /> : <Plus />}
+              Issue policy
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {chainMode && pendingDraft && (
+        <SignTransactionModal
+          open={signOpen}
+          onOpenChange={(next) => {
+            setSignOpen(next);
+            if (!next) {
+              setPendingDraft(null);
+              reset();
+            }
+          }}
+          to={policyRegistryAddress()}
+          valueEth={0}
+          description={`Issue ${POLICY_TYPE_CONFIG[pendingDraft.type].label} policy · ${selectedCustomer?.name ?? ""}`}
+          confirmLabel="Sign & issue policy"
+          write={handleChainWrite}
+        />
+      )}
+    </>
   );
 }

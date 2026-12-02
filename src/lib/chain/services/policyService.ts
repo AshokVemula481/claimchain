@@ -1,14 +1,11 @@
-import type { Policy } from "@/types";
+import type { Policy, PolicyDraft, PolicyStatus } from "@/types";
 import { ServiceError } from "@/services/base";
 import { chainCall } from "../errors";
 import { loadChainSnapshot, normalizeAddress } from "../data";
+import { createPolicyOnChain, updatePolicyStatusOnChain } from "../policyWrites";
 
 type PolicyService = typeof import("@/services/policyService").policyService;
 type PolicyFilters = Parameters<PolicyService["list"]>[0];
-
-function unavailable(): never {
-  throw new ServiceError("Not available yet (Phase 6E)", "NOT_AVAILABLE");
-}
 
 export const chainPolicyService = {
   async list(filters: PolicyFilters = {}): Promise<Policy[]> {
@@ -55,12 +52,18 @@ export const chainPolicyService = {
     });
   },
 
-  async create(): Promise<Policy> {
-    return unavailable();
+  async create(draft: PolicyDraft): Promise<Policy> {
+    return chainCall(async () => {
+      const { policy } = await createPolicyOnChain(draft);
+      return policy;
+    });
   },
 
-  async updateStatus(): Promise<Policy> {
-    return unavailable();
+  async updateStatus(id: string, status: PolicyStatus): Promise<Policy> {
+    return chainCall(async () => {
+      const { policy } = await updatePolicyStatusOnChain(id, status);
+      return policy;
+    });
   },
 
   async stats(): Promise<{

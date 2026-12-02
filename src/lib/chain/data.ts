@@ -188,6 +188,10 @@ export async function loadChainSnapshot(): Promise<ChainSnapshot> {
   return promise;
 }
 
+export function invalidateChainSnapshot(): void {
+  cachedSnapshot = undefined;
+}
+
 async function buildSnapshot(): Promise<ChainSnapshot> {
   const provider = getProvider();
   const contracts = getChainContracts(provider);
@@ -452,9 +456,15 @@ function buildPolicy(
   const coverageAmount = usdcToDollars(policy.coverageAmount);
   const startDate = secondsToIso(policy.startDate);
   const issuedAt = secondsToIso(policy.issuedAt);
+  const defaultPolicyNumber = `CC-${type.slice(0, 2).toUpperCase()}-${new Date(issuedAt).getUTCFullYear()}-${id.padStart(4, "0")}`;
+  const defaultCustomerName = displayNameFor(holder, users, customer?.name);
+  const defaultInsurerName = displayNameFor(issuer, users, insurer?.name);
   const meta = metadata.get("policy", id, {
     assetDescription: `${TYPE_LABELS[type]} coverage policy #${id}`,
     deductible: Math.round(coverageAmount * 0.02),
+    policyNumber: defaultPolicyNumber,
+    customerName: defaultCustomerName,
+    insurerName: defaultInsurerName,
   });
   const issuance = events.find(
     (event) => event.eventName === "PolicyIssued" && argString(event.args, "id") === id,
@@ -462,13 +472,13 @@ function buildPolicy(
 
   return {
     id,
-    policyNumber: `CC-${type.slice(0, 2).toUpperCase()}-${new Date(issuedAt).getUTCFullYear()}-${id.padStart(4, "0")}`,
+    policyNumber: String(meta.policyNumber ?? defaultPolicyNumber),
     type,
     status,
     customerId: userIdForAddress(holder),
-    customerName: displayNameFor(holder, users, customer?.name),
+    customerName: String(meta.customerName ?? defaultCustomerName),
     insurerId: userIdForAddress(issuer),
-    insurerName: displayNameFor(issuer, users, insurer?.name),
+    insurerName: String(meta.insurerName ?? defaultInsurerName),
     coverageAmount,
     premium: usdcToDollars(policy.premium),
     deductible: Number(meta.deductible) || 0,
