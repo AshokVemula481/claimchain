@@ -59,6 +59,77 @@ export function createStatusNotification(claim: Claim, status: ClaimStatus): voi
   });
 }
 
+export type ClaimNotificationAction =
+  | "submitted"
+  | "under_verification"
+  | "info_requested"
+  | "info_provided"
+  | "verified"
+  | "approved"
+  | "rejected";
+
+const CLAIM_NOTIFICATIONS: Record<
+  ClaimNotificationAction,
+  { title: string; message: string; type: Notification["type"] }
+> = {
+  submitted: {
+    title: "Claim submitted",
+    message: "was submitted and anchored on-chain.",
+    type: "info",
+  },
+  under_verification: {
+    title: "Verification started",
+    message: "is now under verification.",
+    type: "info",
+  },
+  info_requested: {
+    title: "More information requested",
+    message: "needs additional information.",
+    type: "warning",
+  },
+  info_provided: {
+    title: "Information received",
+    message: "has new evidence and is back under verification.",
+    type: "info",
+  },
+  verified: {
+    title: "Evidence verified",
+    message: "passed evidence verification.",
+    type: "success",
+  },
+  approved: {
+    title: "Claim approved",
+    message: "was approved by your insurer.",
+    type: "success",
+  },
+  rejected: {
+    title: "Claim declined",
+    message: "was declined by your insurer.",
+    type: "error",
+  },
+};
+
+export function createClaimNotification(input: {
+  id: string;
+  claimNumber: string;
+  customerId: string;
+  action: ClaimNotificationAction;
+}): void {
+  if (!useUIStore.getState().settings.autoNotifyCustomers) return;
+  const meta = CLAIM_NOTIFICATIONS[input.action];
+  db.notifications.unshift({
+    id: mockId("ntf"),
+    title: meta.title,
+    message: `${input.claimNumber} ${meta.message}`,
+    type: meta.type,
+    read: false,
+    createdAt: new Date().toISOString(),
+    href: `/customer/claims/${input.id}`,
+    customerId: input.customerId,
+  });
+  persistDb();
+}
+
 export type PolicyNotificationAction =
   "issued" | "suspended" | "reactivated" | "cancelled" | "expired";
 

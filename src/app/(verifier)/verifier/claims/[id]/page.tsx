@@ -5,12 +5,19 @@ import { useParams } from "next/navigation";
 import { Loader2, PlayCircle } from "lucide-react";
 import { toast } from "sonner";
 import { claimService } from "@/services";
+import { isChainMode } from "@/lib/chain/config";
+import { assignClaimOnChain, claimRegistryAddress } from "@/lib/chain/claimWrites";
 import { useAsync } from "@/hooks/useAsync";
 import { useSessionStore } from "@/store/session";
 import { DetailSkeleton } from "@/components/common/skeletons";
 import { ErrorState } from "@/components/common/error-state";
 import { ClaimDetailsView } from "@/components/claims/claim-details-view";
 import { VerificationPanel } from "@/components/claims/verification-panel";
+import {
+  SignTransactionModal,
+  type SignWrite,
+  type SignWriteResult,
+} from "@/components/claims/sign-transaction-modal";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
@@ -19,6 +26,8 @@ export default function VerifierClaimDetailsPage() {
   const { user, wallet } = useSessionStore();
   const claimAsync = useAsync(() => claimService.getById(params.id), [params.id]);
   const [assigning, setAssigning] = useState(false);
+  const [signOpen, setSignOpen] = useState(false);
+  const chainMode = isChainMode();
 
   const claim = claimAsync.data;
 
@@ -34,9 +43,14 @@ export default function VerifierClaimDetailsPage() {
   }
 
   const canAssign = claim.status === "submitted";
-  const canVerify = claim.status === "under_verification";
+  const canVerify =
+    claim.status === "under_verification" && (!chainMode || claim.verifierId === user.id);
 
   const handleAssign = async () => {
+    if (chainMode) {
+      setSignOpen(true);
+      return;
+    }
     setAssigning(true);
     try {
       const updated = await claimService.assign(claim.id, {
@@ -54,6 +68,15 @@ export default function VerifierClaimDetailsPage() {
     } finally {
       setAssigning(false);
     }
+  };
+
+  const handleChainAssign: SignWrite = async ({ onSubmitted }): Promise<SignWriteResult> => {
+    const outcome = await assignClaimOnChain(claim.id, user.id, { onSubmitted });
+    claimAsync.setData(outcome.claim);
+    toast.success("Verification started", {
+      description: `${claim.claimNumber} is assigned to you.`,
+    });
+    return { receipt: outcome.receipt };
   };
 
   return (
@@ -80,6 +103,15 @@ export default function VerifierClaimDetailsPage() {
         role="verifier"
         backHref="/verifier/queue"
         backLabel="Back to queue"
+      />
+      <SignTransactionModal
+        open={signOpen}
+        onOpenChange={setSignOpen}
+        to={claimRegistryAddress()}
+        valueEth={0}
+        description={`Assign verification · ${claim.claimNumber}`}
+        confirmLabel="Sign & assign to me"
+        write={handleChainAssign}
       />
     </div>
   );

@@ -84,6 +84,7 @@ export interface Document {
   size: number;
   mimeType: string;
   ipfsHash: string;
+  contentHash?: string;
   uploadedAt: string;
   verifiedOnChain: boolean;
   uploadedBy: string;

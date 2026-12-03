@@ -21,10 +21,18 @@ import { claimService } from "@/services";
 import { APP_CONFIG } from "@/lib/constants";
 import { formatBytes, formatCurrency, formatDate, truncateHash } from "@/lib/format";
 import { pseudoIpfsHash } from "@/lib/hash";
+import { hashFileContent } from "@/lib/chain/hash";
+import { isChainMode } from "@/lib/chain/config";
+import { claimRegistryAddress, submitClaimOnChain } from "@/lib/chain/claimWrites";
 import { useSessionStore } from "@/store/session";
 import { POLICY_ICONS } from "@/components/policies/policy-card";
 import { POLICY_TYPE_CONFIG } from "@/lib/constants";
-import { SignTransactionModal, type SignResult } from "@/components/claims/sign-transaction-modal";
+import {
+  SignTransactionModal,
+  type SignResult,
+  type SignWrite,
+  type SignWriteResult,
+} from "@/components/claims/sign-transaction-modal";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -98,6 +106,7 @@ export function ClaimWizard({ policies }: { policies: Policy[] }) {
   const [dragging, setDragging] = useState(false);
   const [signOpen, setSignOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const chainMode = isChainMode();
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -117,6 +126,19 @@ export function ClaimWizard({ policies }: { policies: Policy[] }) {
     ];
     const valid = await form.trigger(fieldsByStep[step]);
     if (!valid) return;
+    if (step === 1 && selectedPolicy && chainMode) {
+      if (
+        values.incidentDate < selectedPolicy.startDate.slice(0, 10) ||
+        values.incidentDate > selectedPolicy.endDate.slice(0, 10)
+      ) {
+        toast.error("The incident date falls outside the policy cover period.");
+        return;
+      }
+      if (Number(values.amount) > selectedPolicy.coverageAmount) {
+        toast.error("The claimed amount exceeds the policy coverage.");
+        return;
+      }
+    }
     if (step === 2 && documents.length === 0) {
       toast.error("Please attach at least one document");
       return;
@@ -126,7 +148,7 @@ export function ClaimWizard({ policies }: { policies: Policy[] }) {
 
   const goBack = () => setStep((s) => Math.max(0, s - 1));
 
-  const addFiles = (files: FileList | null) => {
+  const addFiles = async (files: FileList | null) => {
     if (!files) return;
     const accepted: File[] = [];
     const errors: string[] = [];
@@ -139,21 +161,40 @@ export function ClaimWizard({ policies }: { policies: Policy[] }) {
       toast.error("Some files were not added", { description: errors.join(" ") });
     }
     if (accepted.length === 0) return;
+    const limit = chainMode ? 10 : Number.POSITIVE_INFINITY;
+    if (documents.length + accepted.length > limit) {
+      toast.error(`You can attach at most ${limit} documents to a claim.`);
+      return;
+    }
 
-    const next: Document[] = accepted.map((file) => ({
-      id: `doc_${file.name}_${file.size}_${Math.random().toString(36).slice(2, 8)}`,
-      name: file.name,
-      type: inferDocType(file),
-      size: file.size,
-      mimeType: file.type || "application/octet-stream",
-      ipfsHash: pseudoIpfsHash(),
-      uploadedAt: new Date().toISOString(),
-      verifiedOnChain: false,
-      uploadedBy: "policyholder",
-    }));
+    let next: Document[];
+    try {
+      next = await Promise.all(
+        accepted.map(async (file) => {
+          const contentHash = chainMode ? await hashFileContent(file) : undefined;
+          return {
+            id: `doc_${file.name}_${file.size}_${Math.random().toString(36).slice(2, 8)}`,
+            name: file.name,
+            type: inferDocType(file),
+            size: file.size,
+            mimeType: file.type || "application/octet-stream",
+            ipfsHash: contentHash ?? pseudoIpfsHash(),
+            contentHash,
+            uploadedAt: new Date().toISOString(),
+            verifiedOnChain: false,
+            uploadedBy: "policyholder",
+          };
+        }),
+      );
+    } catch {
+      toast.error("Could not hash the selected files. Please try again.");
+      return;
+    }
     setDocuments((prev) => [...prev, ...next]);
     toast.success(`${next.length} document(s) added`, {
-      description: "Files have been hashed and pinned to IPFS (simulated).",
+      description: chainMode
+        ? "Files have been hashed locally; only the hashes are anchored on-chain."
+        : "Files have been hashed and pinned to IPFS (simulated).",
     });
   };
 
@@ -185,6 +226,31 @@ export function ClaimWizard({ policies }: { policies: Policy[] }) {
       description: `${claim.claimNumber} is now being processed.`,
     });
     return { href: `/customer/claims/${claim.id}`, label: "View my claim" };
+  };
+
+  const handleChainWrite: SignWrite = async ({ onSubmitted }): Promise<SignWriteResult> => {
+    if (!selectedPolicy) throw new Error("Missing selected policy");
+    const outcome = await submitClaimOnChain(
+      {
+        policyId: selectedPolicy.id,
+        incidentDate: values.incidentDate,
+        location: values.location,
+        description: values.description,
+        amount: Number(values.amount),
+        documents,
+      },
+      { onSubmitted },
+    );
+    toast.success("Claim submitted", {
+      description: `${outcome.claim.claimNumber} is now being processed.`,
+    });
+    return {
+      receipt: outcome.receipt,
+      committed: {
+        href: `/customer/claims/${outcome.claim.id}`,
+        label: "View my claim",
+      },
+    };
   };
 
   return (
@@ -502,11 +568,12 @@ export function ClaimWizard({ policies }: { policies: Policy[] }) {
       <SignTransactionModal
         open={signOpen}
         onOpenChange={setSignOpen}
-        to={APP_CONFIG.contractAddress}
-        valueEth={0.0006}
+        to={chainMode ? claimRegistryAddress() : APP_CONFIG.contractAddress}
+        valueEth={chainMode ? 0 : 0.0006}
         description={`Submit claim · ${selectedPolicy?.policyNumber ?? ""}`}
         confirmLabel="Sign & submit claim"
-        onCommitted={handleCommitted}
+        onCommitted={chainMode ? undefined : handleCommitted}
+        write={chainMode ? handleChainWrite : undefined}
       />
     </div>
   );

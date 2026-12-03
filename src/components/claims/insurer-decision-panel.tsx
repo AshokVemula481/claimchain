@@ -6,15 +6,26 @@ import { toast } from "sonner";
 import type { Claim } from "@/types";
 import { claimService, payoutService } from "@/services";
 import { APP_CONFIG } from "@/lib/constants";
+import { isChainMode } from "@/lib/chain/config";
+import {
+  claimRegistryAddress,
+  decideClaimOnChain,
+  requestInfoOnChain,
+} from "@/lib/chain/claimWrites";
 import { useSessionStore } from "@/store/session";
 import { formatEth } from "@/lib/format";
-import { SignTransactionModal } from "@/components/claims/sign-transaction-modal";
+import {
+  SignTransactionModal,
+  type SignWrite,
+  type SignWriteResult,
+} from "@/components/claims/sign-transaction-modal";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 
-type Action = "approve" | "settle";
+type Action = "approve" | "reject" | "request_info" | "settle";
 
 export function InsurerDecisionPanel({
   claim,
@@ -28,12 +39,14 @@ export function InsurerDecisionPanel({
   const [signOpen, setSignOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [pendingAction, setPendingAction] = useState<Action>("approve");
+  const [approvedAmount, setApprovedAmount] = useState(String(claim.amount));
 
   const walletAddress = wallet?.address ?? user?.walletAddress;
   const actor = { wallet: walletAddress ?? "", name: user?.name ?? "Insurer" };
+  const chainMode = isChainMode();
 
   const canDecide = claim.status === "verified";
-  const canSettle = claim.status === "approved";
+  const canSettle = claim.status === "approved" && !chainMode;
 
   const requireWallet = () => {
     if (walletAddress) return true;
@@ -53,6 +66,17 @@ export function InsurerDecisionPanel({
     if (reason.trim().length < 5) {
       toast.error("Add a short approval note");
       return;
+    }
+    if (chainMode) {
+      const amount = Number(approvedAmount);
+      if (!Number.isFinite(amount) || amount <= 0) {
+        toast.error("Enter a valid approved amount");
+        return;
+      }
+      if (amount > claim.amount) {
+        toast.error("The approved amount cannot exceed the claimed amount");
+        return;
+      }
     }
     openSign("approve");
   };
@@ -77,6 +101,11 @@ export function InsurerDecisionPanel({
       return;
     }
     if (!requireWallet()) return;
+    if (chainMode) {
+      setPendingAction("reject");
+      setSignOpen(true);
+      return;
+    }
     void withBusy(async () => {
       const updated = await claimService.decide(claim.id, "rejected", reason.trim(), actor);
       onUpdated(updated);
@@ -90,6 +119,11 @@ export function InsurerDecisionPanel({
       return;
     }
     if (!requireWallet()) return;
+    if (chainMode) {
+      setPendingAction("request_info");
+      setSignOpen(true);
+      return;
+    }
     void withBusy(async () => {
       const updated = await claimService.requestInfo(claim.id, reason.trim(), actor);
       onUpdated(updated);
@@ -119,17 +153,62 @@ export function InsurerDecisionPanel({
     });
   };
 
+  const handleChainWrite: SignWrite = async ({ onSubmitted }): Promise<SignWriteResult> => {
+    if (pendingAction === "request_info") {
+      const outcome = await requestInfoOnChain(claim.id, reason.trim(), { onSubmitted });
+      onUpdated(outcome.claim);
+      toast.success("Information requested", {
+        description: "The claim is back with the policyholder.",
+      });
+      return { receipt: outcome.receipt };
+    }
+
+    const decision = pendingAction === "approve" ? "approved" : "rejected";
+    const outcome = await decideClaimOnChain(
+      claim.id,
+      decision,
+      reason.trim(),
+      Number(approvedAmount),
+      { onSubmitted },
+    );
+    onUpdated(outcome.claim);
+    toast.success(decision === "approved" ? "Claim approved" : "Claim rejected", {
+      description:
+        decision === "approved"
+          ? "The approved amount is now recorded on-chain."
+          : "The policyholder will be notified.",
+    });
+    return { receipt: outcome.receipt };
+  };
+
+  const chainDescription =
+    pendingAction === "approve"
+      ? `Approve ${claim.claimNumber}`
+      : pendingAction === "reject"
+        ? `Reject ${claim.claimNumber}`
+        : pendingAction === "request_info"
+          ? `Request information · ${claim.claimNumber}`
+          : `Settle ${claim.claimNumber}`;
+
+  const chainConfirmLabel =
+    pendingAction === "approve"
+      ? "Sign approval"
+      : pendingAction === "reject"
+        ? "Sign rejection"
+        : pendingAction === "request_info"
+          ? "Sign information request"
+          : "Sign settlement";
+
   const signatureModal = (
     <SignTransactionModal
       open={signOpen}
       onOpenChange={setSignOpen}
-      to={APP_CONFIG.contractAddress}
-      valueEth={pendingAction === "settle" ? 0.0012 : 0.0006}
-      description={
-        pendingAction === "approve" ? `Approve ${claim.claimNumber}` : `Settle ${claim.claimNumber}`
-      }
-      confirmLabel={pendingAction === "approve" ? "Sign approval" : "Sign settlement"}
-      onCommitted={handleCommitted}
+      to={chainMode ? claimRegistryAddress() : APP_CONFIG.contractAddress}
+      valueEth={chainMode ? 0 : pendingAction === "settle" ? 0.0012 : 0.0006}
+      description={chainMode ? chainDescription : pendingAction === "approve" ? `Approve ${claim.claimNumber}` : `Settle ${claim.claimNumber}`}
+      confirmLabel={chainMode ? chainConfirmLabel : pendingAction === "approve" ? "Sign approval" : "Sign settlement"}
+      onCommitted={chainMode ? undefined : handleCommitted}
+      write={chainMode ? handleChainWrite : undefined}
     />
   );
 
@@ -152,7 +231,9 @@ export function InsurerDecisionPanel({
                   ? "This claim has been rejected."
                   : claim.status === "submitted" || claim.status === "under_verification"
                     ? "Waiting for the verifier's signed report."
-                    : "This claim has been settled and closed."}
+                    : claim.status === "approved" && chainMode
+                      ? "This claim has been approved. Payout settlement is not enabled yet."
+                      : "This claim has been settled and closed."}
             </p>
           </CardContent>
         </Card>
@@ -174,6 +255,25 @@ export function InsurerDecisionPanel({
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
+            {canDecide && chainMode && (
+              <div className="space-y-2">
+                <Label htmlFor="approved-amount" className="text-sm">
+                  Approved amount (USD)
+                </Label>
+                <Input
+                  id="approved-amount"
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={approvedAmount}
+                  onChange={(e) => setApprovedAmount(e.target.value)}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Claimed amount {claim.amount.toLocaleString("en-US", { style: "currency", currency: "USD" })}
+                </p>
+              </div>
+            )}
+
             {canDecide && (
               <div className="space-y-2">
                 <Label htmlFor="decision-reason" className="text-sm">

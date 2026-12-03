@@ -1,8 +1,22 @@
-import type { Claim, ClaimFilters, ClaimStatus, PolicyType } from "@/types";
-import type { ClaimStats } from "@/services/claimService";
+import type { Claim, ClaimDraft, ClaimFilters, ClaimStatus, Document, PolicyType } from "@/types";
+import type {
+  ClaimStats,
+  ClaimWriteHooks,
+  VerificationInput,
+} from "@/services/claimService";
 import { ServiceError } from "@/services/base";
 import { chainCall } from "../errors";
 import { loadChainSnapshot, normalizeAddress } from "../data";
+import {
+  assignClaimOnChain,
+  decideClaimOnChain,
+  flagClaimOnChain,
+  markDocumentVerifiedOnChain,
+  requestInfoOnChain,
+  respondToInfoOnChain,
+  submitClaimOnChain,
+  verifyClaimOnChain,
+} from "../claimWrites";
 
 type ClaimService = typeof import("@/services/claimService").claimService;
 
@@ -105,32 +119,76 @@ export const chainClaimService = {
     });
   },
 
-  async assign(): Promise<Claim> {
-    return unavailable();
+  async assign(
+    id: string,
+    _actor: { wallet: string; name: string },
+    verifierId?: string,
+    hooks?: ClaimWriteHooks,
+  ): Promise<Claim> {
+    return (await assignClaimOnChain(id, verifierId, hooks)).claim;
   },
 
-  async submit(): Promise<Claim> {
-    return unavailable();
+  async submit(
+    draft: ClaimDraft,
+    _actor: { id: string; name: string; wallet: string; insurerId: string; insurerName: string },
+    _signedTxHash?: string,
+    hooks?: ClaimWriteHooks,
+  ): Promise<Claim> {
+    return (await submitClaimOnChain(draft, hooks)).claim;
   },
 
-  async markDocumentVerified(): Promise<Claim> {
-    return unavailable();
+  async markDocumentVerified(id: string, documentId: string, verified: boolean): Promise<Claim> {
+    return markDocumentVerifiedOnChain(id, documentId, verified);
   },
 
-  async verify(): Promise<Claim> {
-    return unavailable();
+  async verify(
+    id: string,
+    input: VerificationInput,
+    _signedTxHash?: string,
+    hooks?: ClaimWriteHooks,
+  ): Promise<Claim> {
+    return (await verifyClaimOnChain(id, input, hooks)).claim;
   },
 
-  async flag(): Promise<Claim> {
-    return unavailable();
+  async flag(
+    id: string,
+    comments: string,
+    _actor: { wallet: string; name: string },
+    hooks?: ClaimWriteHooks,
+  ): Promise<Claim> {
+    return (await flagClaimOnChain(id, comments, hooks)).claim;
   },
 
-  async decide(): Promise<Claim> {
-    return unavailable();
+  async decide(
+    id: string,
+    decision: "approved" | "rejected",
+    reason: string,
+    _actor: { wallet: string; name: string },
+    _signedTxHash?: string,
+    approvedAmount?: number,
+    hooks?: ClaimWriteHooks,
+  ): Promise<Claim> {
+    const amount = approvedAmount ?? (await this.getById(id)).amount;
+    return (await decideClaimOnChain(id, decision, reason, amount, hooks)).claim;
   },
 
-  async requestInfo(): Promise<Claim> {
-    return unavailable();
+  async requestInfo(
+    id: string,
+    message: string,
+    _actor: { wallet: string; name: string },
+    hooks?: ClaimWriteHooks,
+  ): Promise<Claim> {
+    return (await requestInfoOnChain(id, message, hooks)).claim;
+  },
+
+  async respondToInfo(
+    id: string,
+    newDocumentHashes: string[],
+    _actor?: { wallet: string; name: string },
+    documents?: Document[],
+    hooks?: ClaimWriteHooks,
+  ): Promise<Claim> {
+    return (await respondToInfoOnChain(id, newDocumentHashes, documents, hooks)).claim;
   },
 
   async settle(): Promise<Claim> {

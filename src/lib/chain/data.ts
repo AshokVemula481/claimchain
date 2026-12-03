@@ -17,6 +17,7 @@ import type {
   Role,
   TimelineStep,
   User,
+  VerifierChecklistItem,
   VerifierReport,
 } from "@/types";
 import { VERIFIER_CHECKLIST_TEMPLATE } from "@/lib/constants";
@@ -520,46 +521,82 @@ function buildClaim(
   const fraudScore = 6 + (Number.parseInt(claim.incidentHash.slice(2, 6), 16) % 29);
   const claimEvents = events.filter((event) => argString(event.args, "claimId") === id);
   const submission = claimEvents.find((event) => event.eventName === "ClaimSubmitted");
-  const meta = metadata.get("claim", id, {
+  const defaultClaimNumber = `CLM-${new Date(submittedAt).getUTCFullYear()}-${String(2400 + Number(id)).padStart(4, "0")}`;
+  const meta: Record<string, unknown> = metadata.get("claim", id, {
+    claimNumber: defaultClaimNumber,
     description: `On-chain ${TYPE_LABELS[policyType].toLowerCase()} claim #${id}`,
     location: "Local Hardhat network",
     incidentDate,
     fraudScore,
   });
-  const documents = buildDocuments(claim, policyType, status, submittedAt);
+  const documents = buildDocuments(claim, policyType, status, submittedAt, meta);
   const timeline = buildTimeline(claim, claimant, userByAddress, claimEvents, status);
 
   const verifierAddress = claim.assignedVerifier.toLowerCase();
   const verifierUser = userByAddress.get(verifierAddress);
   const hasReport =
     claim.reportHash !== "0x0000000000000000000000000000000000000000000000000000000000000000";
+  const storedReport =
+    meta.verifierReport &&
+    typeof meta.verifierReport === "object" &&
+    !Array.isArray(meta.verifierReport)
+      ? (meta.verifierReport as Record<string, unknown>)
+      : undefined;
   const verifierReport: VerifierReport | undefined = hasReport
-    ? {
-        id: `${id}:report`,
-        claimId: id,
-        verifiedBy: verifierAddress,
-        verifierName: displayNameFor(
-          verifierAddress,
-          [...userByAddress.values()],
-          verifierUser?.name,
-        ),
-        verifiedAt:
-          claimEvents.find((event) => event.eventName === "EvidenceVerified")?.timestamp ??
-          updatedAt,
-        checklist: VERIFIER_CHECKLIST_TEMPLATE.map((item) => ({
-          id: item.id,
-          label: item.label,
-          passed: true,
-        })),
-        recommendation: status === "rejected" ? "reject" : "approve",
-        comments: "Verifier report recorded on-chain.",
-        confidence: Number(claim.confidence),
-      }
+    ? storedReport
+      ? {
+          id: String(storedReport.id ?? `${id}:report`),
+          claimId: id,
+          verifiedBy: String(storedReport.verifiedBy ?? verifierAddress),
+          verifierName: String(
+            storedReport.verifierName ??
+              displayNameFor(verifierAddress, [...userByAddress.values()], verifierUser?.name),
+          ),
+          verifiedAt: String(storedReport.verifiedAt ?? updatedAt),
+          checklist: Array.isArray(storedReport.checklist)
+            ? (storedReport.checklist as VerifierChecklistItem[])
+            : VERIFIER_CHECKLIST_TEMPLATE.map((item) => ({
+                id: item.id,
+                label: item.label,
+                passed: true,
+              })),
+          recommendation:
+            storedReport.recommendation === "reject" ||
+            storedReport.recommendation === "needs_info" ||
+            storedReport.recommendation === "approve"
+              ? storedReport.recommendation
+              : status === "rejected"
+                ? "reject"
+                : "approve",
+          comments: String(storedReport.comments ?? "Verifier report recorded on-chain."),
+          confidence: Number(storedReport.confidence ?? claim.confidence),
+        }
+      : {
+          id: `${id}:report`,
+          claimId: id,
+          verifiedBy: verifierAddress,
+          verifierName: displayNameFor(
+            verifierAddress,
+            [...userByAddress.values()],
+            verifierUser?.name,
+          ),
+          verifiedAt:
+            claimEvents.find((event) => event.eventName === "EvidenceVerified")?.timestamp ??
+            updatedAt,
+          checklist: VERIFIER_CHECKLIST_TEMPLATE.map((item) => ({
+            id: item.id,
+            label: item.label,
+            passed: true,
+          })),
+          recommendation: status === "rejected" ? "reject" : "approve",
+          comments: "Verifier report recorded on-chain.",
+          confidence: Number(claim.confidence),
+        }
     : undefined;
 
   return {
     id,
-    claimNumber: `CLM-${new Date(submittedAt).getUTCFullYear()}-${String(2400 + Number(id)).padStart(4, "0")}`,
+    claimNumber: String(meta.claimNumber ?? defaultClaimNumber),
     policyId,
     policyNumber,
     policyType,
@@ -585,9 +622,13 @@ function buildClaim(
     fraudScore: Number(meta.fraudScore) || fraudScore,
     txHash: submission?.transactionHash ?? "",
     decisionReason:
-      status === "approved" || status === "rejected" ? "Decision recorded on-chain." : undefined,
+      status === "approved" || status === "rejected"
+        ? String(meta.decisionReason ?? "Decision recorded on-chain.")
+        : undefined,
     infoRequest:
-      status === "info_requested" ? "Additional information requested on-chain." : undefined,
+      status === "info_requested"
+        ? String(meta.infoRequest ?? "Additional information requested on-chain.")
+        : undefined,
     settlementDays:
       status === "paid"
         ? Math.max(
@@ -605,21 +646,52 @@ function buildDocuments(
   policyType: PolicyType,
   status: ClaimStatus,
   submittedAt: string,
+  meta: Record<string, unknown>,
 ): Document[] {
   const documentTypes: DocumentType[] = ["invoice", "medical_report", "photo", "other"];
-  const verified = !["submitted", "under_verification", "info_requested"].includes(status);
-  return (claim.documentHashes ?? []).map((hash, index) => ({
-    id: `${claim.id}:doc:${index + 1}`,
-    name: `${TYPE_LABELS[policyType]} evidence ${index + 1}`,
-    type: documentTypes[index % documentTypes.length],
-    size: 0,
-    mimeType:
-      documentTypes[index % documentTypes.length] === "photo" ? "image/jpeg" : "application/pdf",
-    ipfsHash: String(hash),
-    uploadedAt: submittedAt,
-    verifiedOnChain: verified,
-    uploadedBy: "policyholder",
-  }));
+  const storedDocs = Array.isArray(meta.documents)
+    ? meta.documents.filter(
+        (item): item is Record<string, unknown> =>
+          Boolean(item) && typeof item === "object" && !Array.isArray(item),
+      )
+    : [];
+  const verifiedHashes = new Set(
+    Array.isArray(meta.verifiedDocumentHashes)
+      ? meta.verifiedDocumentHashes.map(String)
+      : [],
+  );
+  const allVerified = !["submitted", "under_verification", "info_requested"].includes(status);
+
+  return (claim.documentHashes ?? []).map((hash, index) => {
+    const hashValue = String(hash);
+    const stored =
+      storedDocs.find((item) => String(item.hash ?? item.ipfsHash ?? "") === hashValue) ??
+      storedDocs[index];
+    const defaultType = documentTypes[index % documentTypes.length];
+    const type =
+      stored && documentTypes.includes(stored.type as DocumentType)
+        ? (stored.type as DocumentType)
+        : defaultType;
+    const uploadedBy =
+      stored?.uploadedBy === "verifier" || stored?.uploadedBy === "system"
+        ? stored.uploadedBy
+        : "policyholder";
+
+    return {
+      id: String(stored?.id ?? `${claim.id}:doc:${index + 1}`),
+      name: String(stored?.name ?? `${TYPE_LABELS[policyType]} evidence ${index + 1}`),
+      type,
+      size: Number(stored?.size) || 0,
+      mimeType: String(
+        stored?.mimeType ?? (type === "photo" ? "image/jpeg" : "application/pdf"),
+      ),
+      ipfsHash: hashValue,
+      contentHash: hashValue,
+      uploadedAt: String(stored?.uploadedAt ?? submittedAt),
+      verifiedOnChain: allVerified || verifiedHashes.has(hashValue),
+      uploadedBy,
+    };
+  });
 }
 
 function buildTimeline(
@@ -812,3 +884,4 @@ export function assertFound<T>(value: T | undefined, message: string): T {
   if (!value) throw new ServiceError(message, "NOT_FOUND");
   return value;
 }
+

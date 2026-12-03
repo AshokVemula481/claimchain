@@ -3,6 +3,7 @@ import type {
   ClaimDraft,
   ClaimFilters,
   ClaimStatus,
+  Document,
   PolicyType,
   TimelineStep,
   VerifierChecklistItem,
@@ -11,6 +12,10 @@ import { db, persistDb } from "@/lib/mock";
 import { useUIStore } from "@/store/ui";
 import { createStatusNotification } from "./notificationService";
 import { ServiceError, mockId, respond } from "./base";
+
+export interface ClaimWriteHooks {
+  onSubmitted?: (txHash: string) => void;
+}
 
 export interface VerificationInput {
   checklist: VerifierChecklistItem[];
@@ -188,7 +193,14 @@ export const claimService = {
     );
   },
 
-  async assign(id: string, actor: { wallet: string; name: string }): Promise<Claim> {
+  async assign(
+    id: string,
+    actor: { wallet: string; name: string },
+    _verifierId?: string,
+    _hooks?: ClaimWriteHooks,
+  ): Promise<Claim> {
+    void _verifierId;
+    void _hooks;
     return respond(() => {
       const claim = db.claims.find((c) => c.id === id);
       if (!claim) throw new ServiceError(`Claim ${id} not found`, "NOT_FOUND");
@@ -211,7 +223,9 @@ export const claimService = {
     draft: ClaimDraft,
     actor: { id: string; name: string; wallet: string; insurerId: string; insurerName: string },
     signedTxHash?: string,
+    _hooks?: ClaimWriteHooks,
   ): Promise<Claim> {
+    void _hooks;
     return respond(
       () => {
         const policy = db.policies.find((p) => p.id === draft.policyId);
@@ -278,7 +292,13 @@ export const claimService = {
     });
   },
 
-  async verify(id: string, input: VerificationInput, signedTxHash?: string): Promise<Claim> {
+  async verify(
+    id: string,
+    input: VerificationInput,
+    signedTxHash?: string,
+    _hooks?: ClaimWriteHooks,
+  ): Promise<Claim> {
+    void _hooks;
     return respond(() => {
       const claim = db.claims.find((c) => c.id === id);
       if (!claim) throw new ServiceError(`Claim ${id} not found`, "NOT_FOUND");
@@ -337,7 +357,9 @@ export const claimService = {
     id: string,
     comments: string,
     actor: { wallet: string; name: string },
+    _hooks?: ClaimWriteHooks,
   ): Promise<Claim> {
+    void _hooks;
     return respond(() => {
       const claim = db.claims.find((c) => c.id === id);
       if (!claim) throw new ServiceError(`Claim ${id} not found`, "NOT_FOUND");
@@ -370,7 +392,11 @@ export const claimService = {
     reason: string,
     actor: { wallet: string; name: string },
     signedTxHash?: string,
+    _approvedAmount?: number,
+    _hooks?: ClaimWriteHooks,
   ): Promise<Claim> {
+    void _approvedAmount;
+    void _hooks;
     return respond(() => {
       const claim = db.claims.find((c) => c.id === id);
       if (!claim) throw new ServiceError(`Claim ${id} not found`, "NOT_FOUND");
@@ -424,7 +450,9 @@ export const claimService = {
     id: string,
     message: string,
     actor: { wallet: string; name: string },
+    _hooks?: ClaimWriteHooks,
   ): Promise<Claim> {
+    void _hooks;
     return respond(() => {
       const claim = db.claims.find((c) => c.id === id);
       if (!claim) throw new ServiceError(`Claim ${id} not found`, "NOT_FOUND");
@@ -446,6 +474,61 @@ export const claimService = {
       );
       logAudit("InfoRequested", claim, actor.wallet, actor.name);
       createStatusNotification(claim, "info_requested");
+      persistDb();
+      return claim;
+    });
+  },
+
+  async respondToInfo(
+    id: string,
+    newDocumentHashes: string[],
+    actor?: { wallet: string; name: string },
+    documents?: Document[],
+    _hooks?: ClaimWriteHooks,
+  ): Promise<Claim> {
+    void _hooks;
+    return respond(() => {
+      const claim = db.claims.find((c) => c.id === id);
+      if (!claim) throw new ServiceError(`Claim ${id} not found`, "NOT_FOUND");
+      if (claim.status !== "info_requested") {
+        throw new ServiceError(
+          `Only claims awaiting information can receive a response. Current status: ${claim.status}`,
+          "INVALID_STATUS",
+        );
+      }
+      if (newDocumentHashes.length === 0) {
+        throw new ServiceError("Attach at least one new document", "INVALID_INPUT");
+      }
+
+      const provided = documents ?? [];
+      claim.documents.push(
+        ...newDocumentHashes.map((hash, index) => {
+          const document = provided[index];
+          return (
+            document ?? {
+              id: mockId("doc"),
+              name: `Additional evidence ${index + 1}`,
+              type: "other",
+              size: 0,
+              mimeType: "application/octet-stream",
+              ipfsHash: hash,
+              uploadedAt: new Date().toISOString(),
+              verifiedOnChain: false,
+              uploadedBy: "policyholder",
+            }
+          );
+        }),
+      );
+      claim.status = "under_verification";
+      appendStep(
+        claim,
+        "under_verification",
+        "Information Provided",
+        actor?.wallet ?? claim.customerId,
+        actor?.name ?? claim.customerName,
+        `${newDocumentHashes.length} additional document(s) attached.`,
+      );
+      createStatusNotification(claim, "under_verification");
       persistDb();
       return claim;
     });
@@ -575,3 +658,4 @@ export const claimService = {
     return ["health", "vehicle", "life", "property"];
   },
 };
+

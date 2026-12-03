@@ -15,10 +15,20 @@ import { toast } from "sonner";
 import type { Claim, VerifierChecklistItem } from "@/types";
 import { claimService } from "@/services";
 import { APP_CONFIG, VERIFIER_CHECKLIST_TEMPLATE } from "@/lib/constants";
+import { isChainMode } from "@/lib/chain/config";
+import {
+  claimRegistryAddress,
+  markDocumentVerifiedOnChain,
+  verifyClaimOnChain,
+} from "@/lib/chain/claimWrites";
 import { useSessionStore } from "@/store/session";
 import { useUIStore } from "@/store/ui";
 import { formatEth, truncateHash } from "@/lib/format";
-import { SignTransactionModal } from "@/components/claims/sign-transaction-modal";
+import {
+  SignTransactionModal,
+  type SignWrite,
+  type SignWriteResult,
+} from "@/components/claims/sign-transaction-modal";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -59,6 +69,7 @@ export function VerificationPanel({
   const [comments, setComments] = useState("");
   const [confidence, setConfidence] = useState(defaultConfidence);
   const [signOpen, setSignOpen] = useState(false);
+  const chainMode = isChainMode();
 
   const checklist: VerifierChecklistItem[] = useMemo(
     () =>
@@ -75,7 +86,10 @@ export function VerificationPanel({
 
   const handleDocumentToggle = (documentId: string, checked: boolean) => {
     setVerifiedDocs((prev) => ({ ...prev, [documentId]: checked }));
-    void claimService.markDocumentVerified(claim.id, documentId, checked).catch(() => {
+    const update = chainMode
+      ? markDocumentVerifiedOnChain(claim.id, documentId, checked).then(onVerified)
+      : claimService.markDocumentVerified(claim.id, documentId, checked);
+    void update.catch(() => {
       setVerifiedDocs((prev) => ({ ...prev, [documentId]: !checked }));
       toast.error("Could not update document verification");
     });
@@ -119,6 +133,36 @@ export function VerificationPanel({
           ? "Your report has been submitted to the insurer."
           : "Your finding has been flagged for the insurer's final decision.",
     });
+  };
+
+  const handleChainWrite: SignWrite = async ({ onSubmitted }): Promise<SignWriteResult> => {
+    if (!user) throw new Error("No active session");
+    const outcome = await verifyClaimOnChain(
+      claim.id,
+      {
+        checklist,
+        recommendation,
+        comments: comments.trim(),
+        confidence,
+        verifierId: user.id,
+        verifierName: user.name,
+        verifierWallet: wallet?.address ?? user.walletAddress,
+      },
+      { onSubmitted },
+    );
+    onVerified(outcome.claim);
+    toast.success(
+      recommendation === "needs_info" ? "Information request sent" : "Verification anchored on-chain",
+      {
+        description:
+          recommendation === "needs_info"
+            ? "The claimant has been asked for more evidence."
+            : recommendation === "approve"
+              ? "Your report has been submitted to the insurer."
+              : "Your finding has been submitted to the insurer for final review.",
+      },
+    );
+    return { receipt: outcome.receipt };
   };
 
   return (
@@ -291,11 +335,18 @@ export function VerificationPanel({
       <SignTransactionModal
         open={signOpen}
         onOpenChange={setSignOpen}
-        to={APP_CONFIG.contractAddress}
-        valueEth={0.0004}
-        description={`Verify ${claim.claimNumber}`}
-        confirmLabel="Sign verification report"
-        onCommitted={handleCommitted}
+        to={chainMode ? claimRegistryAddress() : APP_CONFIG.contractAddress}
+        valueEth={chainMode ? 0 : 0.0004}
+        description={
+          recommendation === "needs_info"
+            ? `Request information · ${claim.claimNumber}`
+            : `Verify ${claim.claimNumber}`
+        }
+        confirmLabel={
+          recommendation === "needs_info" ? "Sign information request" : "Sign verification report"
+        }
+        onCommitted={chainMode ? undefined : handleCommitted}
+        write={chainMode ? handleChainWrite : undefined}
       />
     </Card>
   );
